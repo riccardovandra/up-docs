@@ -236,8 +236,11 @@ describe("requests from the editor's origin to the app", () => {
           forwarded.push(request);
           return new Response("room");
         },
+        // The design room keeps why a handshake was refused (designAgent.ts).
+        noteRefusal: async (reason: string) => void refusals.push(reason),
       }),
     };
+    const refusals: Array<string> = [];
     const vars = {
       ...env(OWN),
       DB: api.db,
@@ -255,7 +258,7 @@ describe("requests from the editor's origin to the app", () => {
         vars,
         ctx,
       );
-    return { call, forwarded, docId: doc.doc.id, sheetId: sheet.sheet.id };
+    return { call, forwarded, refusals, docId: doc.doc.id, sheetId: sheet.sheet.id };
   }
   const EDITOR = "https://design.docs.test";
   const APP = "https://docs.test";
@@ -284,7 +287,7 @@ describe("requests from the editor's origin to the app", () => {
 
   // Changed by S3, which serves the reserved path (designAgent.ts).
   it("leaves only the design agent socket, which takes a ticket and never the cookie", async () => {
-    const { call, forwarded } = await signedIn();
+    const { call, forwarded, refusals } = await signedIn();
     const path = designAgentSocketPath("abc123");
     const ticket = "a".repeat(64);
     // The socket route answers, not the guard: no ticket, no socket.
@@ -293,6 +296,7 @@ describe("requests from the editor's origin to the app", () => {
     // Only the editor's origin opens it.
     expect((await call(`${path}?ticket=${ticket}`, APP, socket)).status).toBe(403);
     expect(forwarded).toHaveLength(0);
+    expect(refusals).toEqual([`the editor connected from "${APP}", not ${EDITOR}`]);
     expect(await (await call(`${path}?ticket=${ticket}`, EDITOR, socket)).text()).toBe("room");
     expect(forwarded).toHaveLength(1);
     expect(forwarded[0]!.headers.get("Cookie")).toBeNull();

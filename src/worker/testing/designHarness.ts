@@ -2,9 +2,12 @@
 // editor standing in for the OpenPencil fork's automation bridge.
 
 import {
+  clearDesignRefusal,
   DesignBridge,
   issueDesignTicket,
-  spendDesignTicket,
+  lastDesignRefusal,
+  noteDesignRefusal,
+  refuseDesignTicket,
   type BridgeSocket,
   type TicketStorage,
 } from "../designBridge.ts";
@@ -229,15 +232,23 @@ export function makeDesignRooms(input: { readonly isolatedEditor?: boolean } = {
       editors,
       bridge,
       issueTicket: () => issueDesignTicket(storage, clock.now),
-      status: async () => ({ connected: newest() !== null }),
+      status: async () => {
+        if (newest() !== null) return { connected: true };
+        const refusal = await lastDesignRefusal(storage);
+        return refusal ? { connected: false, refusal } : { connected: false };
+      },
+      noteRefusal: (reason: string) => noteDesignRefusal(storage, reason, clock.now),
       command: (command: string, args: unknown, expectedEditor?: string | null) =>
         bridge.command(command, args, expectedEditor),
       fetch: async (request: Request) => {
         handshakes.push(request);
         const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
-        if (!(await spendDesignTicket(storage, ticket, clock.now))) {
+        const refused = await refuseDesignTicket(storage, ticket, clock.now);
+        if (refused !== null) {
+          await noteDesignRefusal(storage, refused, clock.now);
           return new Response("Ticket refused", { status: 403 });
         }
+        await clearDesignRefusal(storage);
         for (const editor of editors) editor.open = false;
         editors.push(openEditor());
         // Node's Response cannot carry 101; the route only passes it through.

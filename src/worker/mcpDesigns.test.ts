@@ -103,6 +103,7 @@ describe("MCP design tools", () => {
     });
     expect(read.body.live).toContain(`${ORIGIN}/designs/${designId}`);
     expect(read.body.layers).toBeUndefined();
+    expect(read.body.editorRefused).toBeUndefined();
     expect(read.images).toEqual([
       { type: "image", data: btoa(String.fromCharCode(...PNG)), mimeType: "image/png" },
     ]);
@@ -394,5 +395,18 @@ describe("MCP design tools", () => {
       calls: [{ name: "list_pages" }],
     });
     expect(run.body.error).toBe("unavailable");
+  });
+});
+
+describe("read_design with an editor that could not connect", () => {
+  it("says why the server refused it", async () => {
+    const { rooms, designId, call } = await setup();
+    await rooms.room(designId).noteRefusal("the editor's ticket expired before it connected");
+    const read = await call("read_design", { designId });
+    expect(read.body.open).toBe(false);
+    expect(read.body.editorRefused).toMatchObject({
+      reason: "the editor's ticket expired before it connected",
+    });
+    expect(read.body.live).toContain("refused: the editor's ticket expired before it connected");
   });
 });
