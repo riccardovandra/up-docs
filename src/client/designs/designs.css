@@ -99,6 +99,20 @@ button.design-title:hover {
   color: var(--danger, #b42318);
 }
 
+.design-agent-status {
+  min-width: 0;
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.design-agent-status[data-kind="disconnected"] {
+  color: var(--danger, #b42318);
+}
+
 .design-notice {
   flex: none;
   margin: 0.5rem 1rem 0;

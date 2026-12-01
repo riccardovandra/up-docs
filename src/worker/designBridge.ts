@@ -200,16 +200,52 @@ export async function issueDesignTicket(
   return { ticket, expiresAt };
 }
 
+/**
+ * Spends a ticket: null once for a ticket issued here and still in time, else
+ * why it was refused (said to the person on the design page).
+ */
+export async function refuseDesignTicket(
+  storage: TicketStorage,
+  ticket: string,
+  now: number,
+): Promise<string | null> {
+  if (!isDesignTicket(ticket)) return "the editor sent no valid ticket";
+  const key = TICKET_PREFIX + ticket;
+  const expiresAt = await storage.get<number>(key);
+  if (expiresAt === undefined) return "the editor's ticket was already used or never issued";
+  await storage.delete(key);
+  return expiresAt > now ? null : "the editor's ticket expired before it connected";
+}
+
 /** Spends a ticket: true once for a ticket issued here and still in time, false after. */
 export async function spendDesignTicket(
   storage: TicketStorage,
   ticket: string,
   now: number,
 ): Promise<boolean> {
-  if (!isDesignTicket(ticket)) return false;
-  const key = TICKET_PREFIX + ticket;
-  const expiresAt = await storage.get<number>(key);
-  if (expiresAt === undefined) return false;
-  await storage.delete(key);
-  return expiresAt > now;
+  return (await refuseDesignTicket(storage, ticket, now)) === null;
+}
+
+/** The last editor handshake the agent socket refused, and when. */
+export interface DesignSocketRefusal {
+  readonly reason: string;
+  readonly at: number;
+}
+
+const REFUSAL_KEY = "refusal";
+const MAX_REFUSAL_LENGTH = 200;
+
+/** Keeps why the last handshake was refused, for the design page to show. */
+export async function noteDesignRefusal(storage: TicketStorage, reason: string, now: number) {
+  const refusal: DesignSocketRefusal = { reason: reason.slice(0, MAX_REFUSAL_LENGTH), at: now };
+  await storage.put(REFUSAL_KEY, refusal);
+}
+
+/** The last refusal, or null; an editor that connects clears it. */
+export async function lastDesignRefusal(storage: TicketStorage): Promise<DesignSocketRefusal | null> {
+  return (await storage.get<DesignSocketRefusal>(REFUSAL_KEY)) ?? null;
+}
+
+export async function clearDesignRefusal(storage: TicketStorage) {
+  await storage.delete(REFUSAL_KEY);
 }

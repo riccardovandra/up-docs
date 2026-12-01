@@ -16,7 +16,7 @@ import { NoProjectBadge, ProjectBadge } from "../home/ProjectSwitcher.tsx";
 import { TitleDialog } from "../home/TitleDialog.tsx";
 import { useLockedProject } from "../lockedProject.ts";
 import { navigate, parseRoute } from "../router.ts";
-import { getAgentSocketURL, keepAgentSocket } from "./agentBridge.ts";
+import { getAgentSocketURL, keepAgentSocket, type AgentStatus } from "./agentBridge.ts";
 import { DesignIcon } from "./DesignIcon.tsx";
 import { DesignSaver, type SaveStatus } from "./designSaver.ts";
 import { designErrorText, DesignSaveError, designsApi } from "./designsApi.ts";
@@ -70,6 +70,31 @@ function StatusLine(props: {
   );
 }
 
+/** Whether agents (MCP design tools) reach the editor open here, and why not. */
+function AgentLine(props: { readonly status: AgentStatus | null }) {
+  const { status } = props;
+  if (status === null) return null;
+  const text =
+    status.kind === "connected"
+      ? "Agent: connected"
+      : status.kind === "connecting"
+        ? "Agent: connecting…"
+        : "Agent: not connected";
+  return (
+    <span
+      className="design-agent-status"
+      data-kind={status.kind}
+      role="status"
+      title={status.kind === "disconnected" ? status.reason : undefined}
+    >
+      {text}
+      {status.kind === "disconnected" ? (
+        <span className="design-agent-reason"> ({status.reason})</span>
+      ) : null}
+    </span>
+  );
+}
+
 /**
  * One design's own page, `/designs/:id`: an UP Docs header (back to Designs,
  * the title, its project, save status) above the editor, which runs in a
@@ -87,6 +112,7 @@ export function DesignPage(props: { readonly designId: string }) {
   const [editorError, setEditorError] = useState<string | null>(null);
   const [editorReady, setEditorReady] = useState(false);
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
+  const [agentStatus, setAgentStatus] = useState<AgentStatus | null>(null);
   const [projects, setProjects] = useState<ReadonlyArray<Project>>([]);
   const [renaming, setRenaming] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -169,8 +195,9 @@ export function DesignPage(props: { readonly designId: string }) {
     saver.current = queue;
     let live = true;
     let opened = false;
-    // S3 (agent bridge): see keepAgentSocket.
+    // S3 (agent bridge): see keepAgentSocket. `handed`: the load carried a socket address.
     let stopAgentSocket: (() => void) | null = null;
+    let handed = false;
     // `flushed` carries no id, so only one flush is ever in flight: its answer is the next
     // `flushed`. A request while one runs waits for it, then sends its own, so a leave
     // never takes the answer to an earlier (visibility) flush. An answer with none in
@@ -206,8 +233,15 @@ export function DesignPage(props: { readonly designId: string }) {
     const sendLoad = async () => {
       try {
         const file = await designsApi.fig(designId);
-        const socketURL = await getAgentSocketURL(designId);
+        const agent = await getAgentSocketURL(designId);
         if (!live) return;
+        const socketURL = agent.socketURL;
+        handed = socketURL !== null;
+        setAgentStatus(
+          agent.socketURL === null
+            ? { kind: "disconnected", reason: agent.reason }
+            : { kind: "connecting" },
+        );
         queue.rebase(file?.version ?? 0);
         const bytes = file?.bytes ?? null;
         post(
@@ -246,8 +280,13 @@ export function DesignPage(props: { readonly designId: string }) {
           setEditorReady(true);
           // S3 (agent bridge): once open, hand the editor a fresh agent socket address
           // whenever no editor holds the socket (a drop, or the room restarting).
-          stopAgentSocket ??= keepAgentSocket(designId, (socketURL) =>
-            post({ type: DESIGNER_MESSAGE.connect, socketURL }),
+          stopAgentSocket ??= keepAgentSocket(
+            designId,
+            (socketURL) => post({ type: DESIGNER_MESSAGE.connect, socketURL }),
+            (found) => {
+              if (live) setAgentStatus(found);
+            },
+            { handed },
           );
           break;
         case DESIGNER_MESSAGE.save:
@@ -392,6 +431,7 @@ export function DesignPage(props: { readonly designId: string }) {
         <div className="doc-header-actions">
           {/* S4: the docs that show this design, for people who manage it. */}
           <DesignUsedIn designId={designId} canEdit={canEdit} />
+          {showEditor ? <AgentLine status={agentStatus} /> : null}
           {showEditor ? (
             <StatusLine
               leaving={leaving}
