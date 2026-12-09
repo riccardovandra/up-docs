@@ -836,7 +836,19 @@
  * minor columns give way first, then all but the title and its menu.
  */
 .docs-table .doc-row-title {
+  width: 100%;
   min-width: 12rem;
+}
+
+/* A long project name ends in an ellipsis rather than pushing the menu out. */
+.docs-table .doc-row-project {
+  max-width: 12rem;
+}
+
+.docs-table .doc-row-project > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @container (max-width: 46rem) {
