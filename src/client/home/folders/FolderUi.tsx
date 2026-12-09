@@ -569,7 +569,12 @@ function FolderPicker(props: { readonly kind: FolderItemKind }) {
 }
 
 /** The toolbar's view menu: grid or list, cards per row, and the folder sidebar. */
-export function ViewMenu(props: { readonly view: HomeView; readonly onView: (view: HomeView) => void }) {
+export function ViewMenu(props: {
+  readonly view: HomeView;
+  readonly onView: (view: HomeView) => void;
+  /** Set where the list has a Project column the person may hide. */
+  readonly projectColumn?: { readonly shown: boolean; readonly onToggle: () => void };
+}) {
   const folders = useFolders();
   const options = folders.narrow ? PHONE_CARDS_PER_ROW : DESKTOP_CARDS_PER_ROW;
   return (
@@ -602,6 +607,15 @@ export function ViewMenu(props: { readonly view: HomeView; readonly onView: (vie
                   </button>
                 ))}
               </div>
+            </>
+          ) : null}
+          {props.view === "list" && props.projectColumn ? (
+            <>
+              <MenuSeparator />
+              <MenuLabel>Columns</MenuLabel>
+              <MenuItem kind="checkbox" checked={props.projectColumn.shown} onSelect={props.projectColumn.onToggle}>
+                Project
+              </MenuItem>
             </>
           ) : null}
           {folders.active && !folders.narrow ? (

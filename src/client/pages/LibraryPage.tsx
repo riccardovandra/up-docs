@@ -87,6 +87,9 @@ import "../home/home.css";
 const SEARCH_DEBOUNCE_MS = 250;
 const VIEW_KEY = "docs-cloud.home.view";
 const SORT_KEY = "docs-cloud.home.sort";
+/** Whether the list view shows the Project column; on unless hidden on this device. */
+const PROJECT_COLUMN_KEY = "docs-cloud.home.list.project-column";
+
 /** Pins stay on this device: never sent to the server or synced. */
 const PINS_KEY = "docs-cloud.home.pins";
 /** The project pick is remembered separately standalone and inside T3 Code. */
@@ -140,6 +143,9 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
   });
   const [view, setView] = useState<HomeView>(() =>
     readStorage(VIEW_KEY) === "list" ? "list" : "grid",
+  );
+  const [showProject, setShowProject] = useState(
+    () => readStorage(PROJECT_COLUMN_KEY) !== "hidden",
   );
   const [pins, setPins] = useState(() => parsePins(readStorage(PINS_KEY)));
   const [statuses, setStatuses] = useState<ReadonlySet<DocStatus>>(() => new Set());
@@ -225,6 +231,11 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
   const chooseView = (next: HomeView) => {
     setView(next);
     writeStorage(VIEW_KEY, next);
+  };
+  const toggleProjectColumn = () => {
+    const next = !showProject;
+    setShowProject(next);
+    writeStorage(PROJECT_COLUMN_KEY, next ? "shown" : "hidden");
   };
   const toggleStatus = (status: DocStatus) =>
     setStatuses((current) => {
@@ -431,6 +442,8 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
           const shown = results.filter(({ entry }) => folders.shows("doc", entry.id));
           const createHere =
             folders.at && folders.canManage ? `${createIn} / ${folders.at.name}` : createIn;
+          // Title, Opened, Edited and actions, plus the optional Project and Folder.
+          const columns = 4 + (showProject ? 1 : 0) + (folders.active ? 1 : 0);
           return (
             <>
               <RegisterFolderItems kind="doc" items={folderItems} />
@@ -516,7 +529,11 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
                     </>
                   )}
                 </Menu>
-                <ViewMenu view={view} onView={chooseView} />
+                <ViewMenu
+                  view={view}
+                  onView={chooseView}
+                  projectColumn={{ shown: showProject, onToggle: toggleProjectColumn }}
+                />
                 <Menu
                   label="Filter"
                   triggerClassName={`home-icon-button${filtering ? " active" : ""}`}
@@ -637,18 +654,16 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
                 <thead>
                   <tr>
                     <th>Title</th>
-                    <th>Project</th>
+                    {showProject ? <th>Project</th> : null}
                     <FolderHeaderCell />
-                    <th>Status</th>
-                    <th>Owner</th>
                     <th>Opened</th>
                     <th>Edited</th>
                     <th aria-label="Actions" />
                   </tr>
                 </thead>
                 <tbody>
-                  <NewDocRow detail={`In ${createHere}`} onCreate={startDoc} />
-                  <FolderRows kind="doc" columns={folders.active ? 8 : 7} />
+                  <NewDocRow detail={`In ${createHere}`} onCreate={startDoc} columns={columns} />
+                  <FolderRows kind="doc" columns={columns} />
                   {shown.map(({ entry, snippet }) => (
                     <DocRow
                       key={entry.id}
@@ -656,6 +671,7 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
                       snippet={snippet}
                       pinned={pinned.has(entry.id)}
                       actions={actions}
+                      showProject={showProject}
                     />
                   ))}
                 </tbody>

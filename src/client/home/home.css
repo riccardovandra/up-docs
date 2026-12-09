@@ -657,6 +657,8 @@
 .doc-row-title {
   width: 40%;
   max-width: 0;
+  /* The title is what a person scans for: other columns give way before it does. */
+  min-width: 12rem;
 }
 
 .doc-row-title a {
