@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 
-import { canEdit, canShare, displayName } from "../../shared/access.ts";
+import { canEdit, canShare } from "../../shared/access.ts";
 import { DOC_STATUS_LABEL } from "../../shared/protocol.ts";
 import { docPath, navigate } from "../router.ts";
 import { DocIcon, MoreIcon, PeopleIcon, PinIcon, PlusIcon } from "./icons.tsx";
@@ -263,6 +263,8 @@ export const DocRow = memo(function DocRow(props: {
   readonly snippet: string | null;
   readonly pinned: boolean;
   readonly actions: DocActions;
+  /** The Project column, which the person can hide from the view menu. */
+  readonly showProject: boolean;
 }) {
   const { entry } = props;
   const folders = useOptionalFolders();
@@ -279,18 +281,16 @@ export const DocRow = memo(function DocRow(props: {
           {entry.memberCount > 1 ? <SharedMark /> : null}
         </a>
       </td>
-      <td>
-        <span className="doc-row-project">
-          {entry.project ? <ProjectBadge name={entry.project.name} /> : <NoProjectBadge />}
-          <span>{entry.project?.name ?? "No project"}</span>
-        </span>
-      </td>
+      {props.showProject ? (
+        <td>
+          <span className="doc-row-project">
+            {entry.project ? <ProjectBadge name={entry.project.name} /> : <NoProjectBadge />}
+            <span>{entry.project?.name ?? "No project"}</span>
+          </span>
+        </td>
+      ) : null}
       {folders ? <FolderCell kind="doc" id={entry.id} /> : null}
-      <td>
-        <span className="doc-card-chip">{DOC_STATUS_LABEL[entry.status]}</span>
-      </td>
-      <td className="doc-row-muted">{entry.owner ? displayName(entry.owner) : "Unknown"}</td>
-      <td className="doc-row-muted">{entry.openedAt ? formatDay(entry.openedAt) : "Never"}</td>
+      <td className="doc-row-muted doc-col-opened">{entry.openedAt ? formatDay(entry.openedAt) : "Never"}</td>
       <td className="doc-row-muted">{formatDay(entry.updatedAt)}</td>
       <td className="doc-row-actions" onClick={(event) => event.stopPropagation()}>
         <DocMenu entry={entry} pinned={props.pinned} actions={props.actions} />
@@ -319,10 +319,14 @@ export function NewDocCard(props: { readonly detail: string; readonly onCreate: 
   );
 }
 
-export function NewDocRow(props: { readonly detail: string; readonly onCreate: () => void }) {
+export function NewDocRow(props: {
+  readonly detail: string;
+  readonly onCreate: () => void;
+  readonly columns: number;
+}) {
   return (
     <tr className="doc-row doc-row-new">
-      <td className="doc-row-title" colSpan={8}>
+      <td className="doc-row-title" colSpan={props.columns}>
         <button type="button" onClick={props.onCreate}>
           <PlusIcon size={16} />
           <span>New doc</span>
