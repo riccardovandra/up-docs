@@ -448,7 +448,7 @@ export function FolderCell(props: { readonly kind: FolderItemKind; readonly id: 
 
 /** The list header's Folder column, while folders apply. */
 export function FolderHeaderCell() {
-  return useOptionalFolders()?.active ? <th>Folder</th> : null;
+  return useOptionalFolders()?.active ? <th className="doc-col-folder">Folder</th> : null;
 }
 
 /** "Move to folder…" for an item's menu; nothing when filing is off. */
@@ -609,7 +609,7 @@ export function ViewMenu(props: {
               </div>
             </>
           ) : null}
-          {props.view === "list" && props.projectColumn ? (
+          {props.view === "list" && props.projectColumn && !folders.narrow ? (
             <>
               <MenuSeparator />
               <MenuLabel>Columns</MenuLabel>

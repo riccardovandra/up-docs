@@ -290,7 +290,7 @@ export const DocRow = memo(function DocRow(props: {
         </td>
       ) : null}
       {folders ? <FolderCell kind="doc" id={entry.id} /> : null}
-      <td className="doc-row-muted">{entry.openedAt ? formatDay(entry.openedAt) : "Never"}</td>
+      <td className="doc-row-muted doc-col-opened">{entry.openedAt ? formatDay(entry.openedAt) : "Never"}</td>
       <td className="doc-row-muted">{formatDay(entry.updatedAt)}</td>
       <td className="doc-row-actions" onClick={(event) => event.stopPropagation()}>
         <DocMenu entry={entry} pinned={props.pinned} actions={props.actions} />

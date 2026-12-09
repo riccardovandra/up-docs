@@ -650,13 +650,13 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
                 ))}
               </div>
             ) : (
-              <table className="doc-table">
+              <table className="doc-table docs-table">
                 <thead>
                   <tr>
                     <th>Title</th>
                     {showProject ? <th>Project</th> : null}
                     <FolderHeaderCell />
-                    <th>Opened</th>
+                    <th className="doc-col-opened">Opened</th>
                     <th>Edited</th>
                     <th aria-label="Actions" />
                   </tr>

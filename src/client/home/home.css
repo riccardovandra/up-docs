@@ -657,8 +657,6 @@
 .doc-row-title {
   width: 40%;
   max-width: 0;
-  /* The title is what a person scans for: other columns give way before it does. */
-  min-width: 12rem;
 }
 
 .doc-row-title a {
@@ -829,6 +827,30 @@
 
   .doc-row-title {
     width: auto;
+  }
+}
+
+/*
+ * The docs list keeps its title readable in any width the list gets, which
+ * beside the folder sidebar or in a side panel is less than the window: the
+ * minor columns give way first, then all but the title and its menu.
+ */
+.docs-table .doc-row-title {
+  min-width: 12rem;
+}
+
+@container (max-width: 46rem) {
+  .docs-table .doc-col-folder,
+  .docs-table .doc-row-folder,
+  .docs-table .doc-col-opened {
+    display: none;
+  }
+}
+
+@container (max-width: 30rem) {
+  .docs-table th:nth-child(n + 2):not(:last-child),
+  .docs-table td:nth-child(n + 2):not(:last-child) {
+    display: none;
   }
 }
 
