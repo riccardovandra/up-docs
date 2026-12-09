@@ -851,7 +851,7 @@
   text-overflow: ellipsis;
 }
 
-@container (max-width: 46rem) {
+@container (max-width: 56rem) {
   .docs-table .doc-col-folder,
   .docs-table .doc-row-folder,
   .docs-table .doc-col-opened {
@@ -859,7 +859,7 @@
   }
 }
 
-@container (max-width: 30rem) {
+@container (max-width: 36rem) {
   .docs-table th:nth-child(n + 2):not(:last-child),
   .docs-table td:nth-child(n + 2):not(:last-child) {
     display: none;
