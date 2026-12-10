@@ -8,6 +8,7 @@
 // its cell or label through edits and is orphaned only when that part goes.
 
 import { cellText, findTables, TABLE_LANGUAGE } from "./table.ts";
+import { COLOR_TAG_PATTERN } from "./textColors.ts";
 import { DESIGN_LANGUAGE } from "./designBlock.ts";
 import { DRAWIO_LANGUAGE } from "./drawio.ts";
 import { EMBED_LANGUAGE } from "./embeds.ts";
@@ -243,6 +244,7 @@ function inlineText(source: string): string {
   // Escaped punctuation is parked in the private use area so the marker
   // patterns below cannot consume it, then restored.
   return source
+    .replace(COLOR_TAG_PATTERN, "")
     .replace(/\\([\\`*_{}[\]()#+\-.!|~>])/g, (_, char: string) =>
       String.fromCharCode(ESCAPE_BASE + char.charCodeAt(0)),
     )
