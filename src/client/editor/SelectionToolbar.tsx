@@ -5,6 +5,7 @@ import { BubbleMenu } from "@tiptap/react/menus";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
 import { ChevronDown, CodeIcon, CommentIcon, LinkIcon, ListIcon } from "../doc/toolbar/icons.tsx";
+import { TEXT_COLORS, type TextColor } from "../../shared/textColors.ts";
 import { linkHref } from "./linkHref.ts";
 
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
@@ -24,11 +25,15 @@ const TEXT_STYLES: ReadonlyArray<{ readonly value: TextStyle; readonly label: st
   { value: "quote", label: "Quote" },
 ];
 
+const colorName = (color: TextColor) => color[0]!.toUpperCase() + color.slice(1);
+
 const LISTS: ReadonlyArray<{ readonly value: ListKind; readonly label: string }> = [
   { value: "bulletList", label: "Bulleted list" },
   { value: "orderedList", label: "Numbered list" },
   { value: "taskList", label: "Checklist" },
 ];
+
+type MenuId = "style" | "list" | "color";
 
 // Every press keeps the editor's focus and selection, so the menu stays up
 // and the command applies to what was selected.
@@ -36,7 +41,7 @@ const keepSelection = (event: MouseEvent) => event.preventDefault();
 
 /**
  * The menu over a text selection: Comment first, then (for editors) text
- * style, marks, lists and link. Commenters get Comment alone. Code blocks,
+ * style, marks, colors, lists and link. Commenters get Comment alone. Code blocks,
  * diagrams and rich tables have their own comment paths, so it stays away
  * from them.
  */
@@ -48,7 +53,7 @@ export function SelectionToolbar(props: {
   const { editor, canEdit } = props;
   // A dropdown belongs to the selection it was opened on and closes when that changes.
   const [openMenu, setOpenMenu] = useState<{
-    readonly id: "style" | "list";
+    readonly id: MenuId;
     readonly at: string;
   } | null>(null);
   const state = useEditorState({
@@ -62,6 +67,8 @@ export function SelectionToolbar(props: {
       strike: current.isActive("strike"),
       code: current.isActive("code"),
       link: current.isActive("link"),
+      textColor: (current.getAttributes("textColor").color as TextColor | undefined) ?? null,
+      highlight: (current.getAttributes("highlight").color as TextColor | undefined) ?? null,
       style: current.isActive("blockquote")
         ? ("quote" as const)
         : (HEADING_LEVELS.find((level) => current.isActive("heading", { level })) ?? null),
@@ -70,7 +77,7 @@ export function SelectionToolbar(props: {
   });
   const at = `${state.from}:${state.to}`;
   const menu = openMenu?.at === at ? openMenu.id : null;
-  const setMenu = (id: "style" | "list" | null) => setOpenMenu(id === null ? null : { id, at });
+  const setMenu = (id: MenuId | null) => setOpenMenu(id === null ? null : { id, at });
 
   const chain = () => editor.chain().focus();
   // Quote wraps the selected blocks; the other styles set the block type and
@@ -159,6 +166,85 @@ export function SelectionToolbar(props: {
     </div>
   );
 
+  const swatch = (
+    kind: "text" | "highlight",
+    color: TextColor | null,
+    label: string,
+    checked: boolean,
+    run: () => void,
+  ) => (
+    <button
+      key={`${kind}-${color ?? "none"}`}
+      type="button"
+      role="menuitemradio"
+      aria-checked={checked}
+      aria-label={label}
+      title={label}
+      className={`color-swatch color-swatch-${kind}`}
+      data-color={color ?? undefined}
+      onMouseDown={keepSelection}
+      onClick={() => {
+        setMenu(null);
+        run();
+      }}
+    >
+      A
+    </button>
+  );
+
+  const colorMenu = (
+    <div className="popover">
+      <button
+        type="button"
+        className="toolbar-button"
+        aria-label="Color"
+        aria-haspopup="menu"
+        aria-expanded={menu === "color"}
+        onMouseDown={keepSelection}
+        onClick={() => setMenu(menu === "color" ? null : "color")}
+      >
+        <span
+          className="selection-toolbar-glyph color-trigger"
+          data-color={state.textColor ?? undefined}
+          data-highlight={state.highlight ?? undefined}
+        >
+          A
+        </span>
+        <ChevronDown />
+      </button>
+      {menu === "color" ? (
+        <div className="popover-panel selection-toolbar-menu color-menu" role="menu">
+          <div className="color-menu-label">Text color</div>
+          <div className="color-menu-row">
+            {swatch("text", null, "Default text color", state.textColor === null, () =>
+              chain().unsetTextColor().run(),
+            )}
+            {TEXT_COLORS.map((color) =>
+              swatch("text", color, `${colorName(color)} text`, state.textColor === color, () =>
+                chain().setTextColor(color).run(),
+              ),
+            )}
+          </div>
+          <div className="color-menu-label">Highlight</div>
+          <div className="color-menu-row">
+            {swatch("highlight", null, "No highlight", state.highlight === null, () =>
+              chain().unsetHighlight().run(),
+            )}
+            {TEXT_COLORS.map((color) =>
+              swatch(
+                "highlight",
+                color,
+                `${colorName(color)} highlight`,
+                state.highlight === color,
+                () => chain().setHighlight(color).run(),
+              ),
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <BubbleMenu
       editor={editor}
@@ -226,6 +312,7 @@ export function SelectionToolbar(props: {
             <s className="selection-toolbar-glyph">S</s>,
           )}
           {mark("Inline code", state.code, () => chain().toggleCode().run(), <CodeIcon />)}
+          {colorMenu}
           <span className="toolbar-separator" aria-hidden="true" />
           {dropdown(
             "list",
