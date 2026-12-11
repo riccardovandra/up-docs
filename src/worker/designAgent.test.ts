@@ -94,7 +94,7 @@ describe("the agent ticket route", () => {
     const late = (await (await ticketRoute(designId))!.json()) as { socketURL: string };
     rooms.clock.now += DESIGN_TICKET_TTL_MS;
     expect((await socketRoute(asHttp(late.socketURL), HANDSHAKE))!.status).toBe(403);
-    expect(await rooms.room(designId).status()).toEqual({ connected: false });
+    expect(await rooms.room(designId).status()).toMatchObject({ connected: false });
   });
 
   it("answers connected instead of a ticket while an editor holds the socket, when asked", async () => {
@@ -109,6 +109,50 @@ describe("the agent ticket route", () => {
     expect(await check()).toEqual({ connected: true });
     rooms.close(designId);
     expect((await check()).connected).toBe(false);
+  });
+
+  it("tells the page why the last editor handshake was refused, until one connects", async () => {
+    const { designId, ticketRoute, socketRoute } = await setup();
+    const ask = async () =>
+      (await (await ticketRoute(designId, { body: { ifDisconnected: true } }))!.json()) as {
+        connected: boolean;
+        socketURL?: string;
+        refusal?: { reason: string };
+      };
+    const first = await ask();
+    expect(first.refusal).toBeUndefined();
+
+    // The editor runs on an origin the Worker does not expect (a frame elsewhere).
+    const wrong = { ...HANDSHAKE, Origin: "https://elsewhere.test" };
+    expect((await socketRoute(asHttp(first.socketURL!), wrong))!.status).toBe(403);
+    expect((await ask()).refusal?.reason).toBe(
+      `the editor connected from "https://elsewhere.test", not ${EDITOR}`,
+    );
+
+    // A spent ticket, refused by the room.
+    const second = await ask();
+    expect((await socketRoute(asHttp(second.socketURL!), HANDSHAKE))!.status).toBe(200);
+    expect(await ask()).toEqual({ connected: true });
+    expect((await socketRoute(asHttp(second.socketURL!), HANDSHAKE))!.status).toBe(403);
+  });
+
+  it("records a ticket the room refused, and clears it when an editor connects", async () => {
+    const { designId, ticketRoute, socketRoute, rooms } = await setup();
+    const { socketURL } = (await (await ticketRoute(designId))!.json()) as { socketURL: string };
+    rooms.clock.now += DESIGN_TICKET_TTL_MS;
+    expect((await socketRoute(asHttp(socketURL), HANDSHAKE))!.status).toBe(403);
+    expect(await rooms.room(designId).status()).toEqual({
+      connected: false,
+      refusal: { reason: "the editor's ticket expired before it connected", at: rooms.clock.now },
+    });
+    const fresh = (await (await ticketRoute(designId))!.json()) as {
+      socketURL: string;
+      refusal?: { reason: string };
+    };
+    expect(fresh.refusal?.reason).toBe("the editor's ticket expired before it connected");
+    expect((await socketRoute(asHttp(fresh.socketURL), HANDSHAKE))!.status).toBe(200);
+    rooms.close(designId);
+    expect(await rooms.room(designId).status()).toEqual({ connected: false });
   });
 
   it("is for the signed-in design page only: session, editor role, own origin, JSON", async () => {

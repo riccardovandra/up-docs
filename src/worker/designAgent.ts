@@ -19,6 +19,7 @@ import {
   isDesignTicket,
   type DesignBridgeAnswer,
   type DesignBridgeCommand,
+  type DesignSocketRefusal,
 } from "./designBridge.ts";
 import { requireDesign, DesignForbiddenError } from "./designs.ts";
 import { NotFoundError } from "./docs.ts";
@@ -26,7 +27,10 @@ import { NotFoundError } from "./docs.ts";
 /** What the routes and the MCP tools need of one design's room. */
 export interface DesignRoomPort {
   issueTicket(): Promise<{ readonly ticket: string; readonly expiresAt: number }>;
-  status(): Promise<{ readonly connected: boolean }>;
+  /** Whether an editor holds the socket; while none does, why the last handshake was refused. */
+  status(): Promise<{ readonly connected: boolean; readonly refusal?: DesignSocketRefusal }>;
+  /** Records why the Worker refused a handshake before it reached the room. */
+  noteRefusal(reason: string): Promise<void>;
   command(command: string, args: unknown, expectedEditor?: string | null): Promise<DesignBridgeAnswer>;
   fetch(request: Request): Promise<Response>;
 }
@@ -69,11 +73,23 @@ export async function handleDesignAgentSocket(
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return plain(426, "Expected WebSocket");
   }
-  // Browsers always send Origin on a socket handshake: only the editor's may open this one.
-  if (request.headers.get("Origin") !== deps.editorOrigin) return plain(403, "Forbidden");
   const ticket = url.searchParams.get("ticket") ?? "";
-  if (!isDesignTicket(ticket)) return plain(403, "Ticket refused");
   const designId = url.pathname.split("/")[3]!;
+  // Browsers always send Origin on a socket handshake: only the editor's may open this one.
+  const origin = request.headers.get("Origin");
+  if (origin !== deps.editorOrigin) {
+    // A handshake with a ticket is the design page's editor, framed somewhere the
+    // origin differs: kept so the page can say why the agent is not connected.
+    if (isDesignTicket(ticket)) {
+      await deps
+        .room(designId)
+        .noteRefusal(
+          `the editor connected from ${origin === null ? "no origin" : JSON.stringify(origin.slice(0, 80))}, not ${deps.editorOrigin}`,
+        );
+    }
+    return plain(403, "Forbidden");
+  }
+  if (!isDesignTicket(ticket)) return plain(403, "Ticket refused");
   // Nothing but the handshake goes on: no cookie, no other header the room could read.
   const headers = new Headers({ Upgrade: "websocket" });
   for (const name of [
@@ -138,14 +154,15 @@ export async function handleDesignAgentTicket(
     throw cause;
   }
   const room = deps.room(designId);
-  if (body.ifDisconnected === true && (await room.status()).connected) {
-    return json({ connected: true });
-  }
+  const status = await room.status();
+  if (body.ifDisconnected === true && status.connected) return json({ connected: true });
   const { ticket, expiresAt } = await room.issueTicket();
   return json({
     connected: false,
     socketURL: designAgentSocketUrl(deps.publicOrigin, designId, ticket),
     expiresAt: new Date(expiresAt).toISOString(),
+    // Why the last editor that tried was turned away, for the page to show.
+    ...(status.refusal ? { refusal: status.refusal } : {}),
   });
 }
 

@@ -1332,6 +1332,205 @@ span.tab-row-toggle {
   min-width: 10rem;
 }
 
+/* Text color and highlight: palette colors (named in src/shared/textColors.ts)
+   with a light and a dark value, switched the way theme.ts switches the theme. */
+:root {
+  --color-gray-text: #787774;
+  --color-gray-highlight: #ebebea;
+  --color-brown-text: #9f6b53;
+  --color-brown-highlight: #f1e6e1;
+  --color-orange-text: #d9730d;
+  --color-orange-highlight: #fbe4cc;
+  --color-yellow-text: #b7871d;
+  --color-yellow-highlight: #fcefbf;
+  --color-green-text: #448361;
+  --color-green-highlight: #dcecdf;
+  --color-blue-text: #337ea9;
+  --color-blue-highlight: #d8ebf5;
+  --color-purple-text: #9065b0;
+  --color-purple-highlight: #ece3f4;
+  --color-pink-text: #c14c8a;
+  --color-pink-highlight: #f7e1ec;
+  --color-red-text: #d44c47;
+  --color-red-highlight: #fbdfdf;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-gray-text: #9b9b9b;
+    --color-gray-highlight: #3a3a3a;
+    --color-brown-text: #ba856f;
+    --color-brown-highlight: #4a3228;
+    --color-orange-text: #d9884f;
+    --color-orange-highlight: #5c3b23;
+    --color-yellow-text: #ca9849;
+    --color-yellow-highlight: #5b4724;
+    --color-green-text: #529e72;
+    --color-green-highlight: #243d30;
+    --color-blue-text: #5e9fd6;
+    --color-blue-highlight: #143a4e;
+    --color-purple-text: #a57ad8;
+    --color-purple-highlight: #3c2d49;
+    --color-pink-text: #d15796;
+    --color-pink-highlight: #4e2c3c;
+    --color-red-text: #e5605a;
+    --color-red-highlight: #522e2a;
+  }
+}
+
+:root[data-theme="dark"] {
+  --color-gray-text: #9b9b9b;
+  --color-gray-highlight: #3a3a3a;
+  --color-brown-text: #ba856f;
+  --color-brown-highlight: #4a3228;
+  --color-orange-text: #d9884f;
+  --color-orange-highlight: #5c3b23;
+  --color-yellow-text: #ca9849;
+  --color-yellow-highlight: #5b4724;
+  --color-green-text: #529e72;
+  --color-green-highlight: #243d30;
+  --color-blue-text: #5e9fd6;
+  --color-blue-highlight: #143a4e;
+  --color-purple-text: #a57ad8;
+  --color-purple-highlight: #3c2d49;
+  --color-pink-text: #d15796;
+  --color-pink-highlight: #4e2c3c;
+  --color-red-text: #e5605a;
+  --color-red-highlight: #522e2a;
+}
+
+[data-color="gray"],
+[data-highlight="gray"] {
+  --text-color: var(--color-gray-text);
+  --highlight-color: var(--color-gray-highlight);
+}
+
+[data-color="brown"],
+[data-highlight="brown"] {
+  --text-color: var(--color-brown-text);
+  --highlight-color: var(--color-brown-highlight);
+}
+
+[data-color="orange"],
+[data-highlight="orange"] {
+  --text-color: var(--color-orange-text);
+  --highlight-color: var(--color-orange-highlight);
+}
+
+[data-color="yellow"],
+[data-highlight="yellow"] {
+  --text-color: var(--color-yellow-text);
+  --highlight-color: var(--color-yellow-highlight);
+}
+
+[data-color="green"],
+[data-highlight="green"] {
+  --text-color: var(--color-green-text);
+  --highlight-color: var(--color-green-highlight);
+}
+
+[data-color="blue"],
+[data-highlight="blue"] {
+  --text-color: var(--color-blue-text);
+  --highlight-color: var(--color-blue-highlight);
+}
+
+[data-color="purple"],
+[data-highlight="purple"] {
+  --text-color: var(--color-purple-text);
+  --highlight-color: var(--color-purple-highlight);
+}
+
+[data-color="pink"],
+[data-highlight="pink"] {
+  --text-color: var(--color-pink-text);
+  --highlight-color: var(--color-pink-highlight);
+}
+
+[data-color="red"],
+[data-highlight="red"] {
+  --text-color: var(--color-red-text);
+  --highlight-color: var(--color-red-highlight);
+}
+
+.doc-color[data-color] {
+  color: var(--text-color);
+}
+
+.doc-highlight[data-color] {
+  color: inherit;
+  background: var(--highlight-color);
+  border-radius: 3px;
+  padding: 0 0.1em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.color-trigger[data-color] {
+  color: var(--text-color);
+}
+
+.color-trigger {
+  padding: 0 0.15em;
+  border-radius: 3px;
+}
+
+.color-trigger[data-highlight] {
+  background: var(--highlight-color);
+}
+
+.color-menu {
+  min-width: 0;
+  padding: 0.45rem;
+}
+
+.color-menu-label {
+  padding: 0.1rem 0.2rem 0.3rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.color-menu-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1.75rem);
+  gap: 0.3rem;
+  margin-bottom: 0.45rem;
+}
+
+.color-menu-row:last-child {
+  margin-bottom: 0;
+}
+
+.color-swatch {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: 600 0.9rem/1 var(--font-sans);
+  cursor: pointer;
+}
+
+.color-swatch:hover {
+  background: var(--hover);
+}
+
+.color-swatch[aria-checked="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.color-swatch-text[data-color] {
+  color: var(--text-color);
+}
+
+.color-swatch-highlight[data-color],
+.color-swatch-highlight[data-color]:hover {
+  background: var(--highlight-color);
+}
+
 /* The menu under a link the caret is in: address, open, copy, edit, remove. */
 .link-menu {
   display: flex;

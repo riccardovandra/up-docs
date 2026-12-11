@@ -6,11 +6,15 @@ import { DurableObject } from "cloudflare:workers";
 
 import {
   admitDesignTicket,
+  clearDesignRefusal,
   DESIGN_RECONNECT_WAIT_MS,
   DesignBridge,
   editorMayReconnect,
   issueDesignTicket,
+  lastDesignRefusal,
+  noteDesignRefusal,
   type DesignBridgeAnswer,
+  type DesignSocketRefusal,
   type EditorSeen,
 } from "./designBridge.ts";
 import type { Env } from "./env.ts";
@@ -67,8 +71,15 @@ export class DesignRoom extends DurableObject<Env> {
     return issueDesignTicket(this.ctx.storage, Date.now());
   }
 
-  async status(): Promise<{ readonly connected: boolean }> {
-    return { connected: this.newestEditor() !== null };
+  async status(): Promise<{ readonly connected: boolean; readonly refusal?: DesignSocketRefusal }> {
+    if (this.newestEditor() !== null) return { connected: true };
+    const refusal = await lastDesignRefusal(this.ctx.storage);
+    return refusal ? { connected: false, refusal } : { connected: false };
+  }
+
+  /** Records a handshake the Worker refused before it reached this room (its Origin). */
+  async noteRefusal(reason: string): Promise<void> {
+    await noteDesignRefusal(this.ctx.storage, reason, Date.now());
   }
 
   async command(
@@ -103,9 +114,12 @@ export class DesignRoom extends DurableObject<Env> {
     const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
     // A spent ticket reconnects its editor only while no other holds the socket.
     const editorOpen = this.sockets().length > 0;
-    if (!(await admitDesignTicket(this.ctx.storage, ticket, Date.now(), editorOpen))) {
+    const refused = await admitDesignTicket(this.ctx.storage, ticket, Date.now(), editorOpen);
+    if (refused !== null) {
+      await noteDesignRefusal(this.ctx.storage, refused, Date.now());
       return new Response("Ticket refused", { status: 403 });
     }
+    await clearDesignRefusal(this.ctx.storage);
     await this.noteSeen({ connectedAt: Date.now() });
     const older = this.sockets();
     const { 0: client, 1: server } = new WebSocketPair();

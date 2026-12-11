@@ -423,6 +423,12 @@ export async function readDesignTool(ctx: ToolContext, args: Args) {
     }
   } else {
     body.live = `No editor has it open, so this is the last saved copy. Edits need it open: ${urlOf(ctx, designId)}`;
+    // An editor that tried to connect and was turned away: say why, so the user need not.
+    const refusal = ctx.designs ? (await ctx.designs.room(designId).status()).refusal : undefined;
+    if (refusal) {
+      body.editorRefused = { reason: refusal.reason, at: new Date(refusal.at).toISOString() };
+      body.live += ` The last editor that tried to connect was refused: ${refusal.reason}.`;
+    }
   }
   return withImages(body, picture.image ? [picture.image] : []);
 }

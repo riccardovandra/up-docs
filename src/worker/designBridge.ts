@@ -215,18 +215,54 @@ export async function issueDesignTicket(
   return { ticket, expiresAt };
 }
 
+/**
+ * Spends a ticket: null once for a ticket issued here and still in time, else
+ * why it was refused (said to the person on the design page).
+ */
+export async function refuseDesignTicket(
+  storage: TicketStorage,
+  ticket: string,
+  now: number,
+): Promise<string | null> {
+  if (!isDesignTicket(ticket)) return "the editor sent no valid ticket";
+  const key = TICKET_PREFIX + ticket;
+  const expiresAt = await storage.get<number>(key);
+  if (expiresAt === undefined) return "the editor's ticket was already used or never issued";
+  await storage.delete(key);
+  return expiresAt > now ? null : "the editor's ticket expired before it connected";
+}
+
 /** Spends a ticket: true once for a ticket issued here and still in time, false after. */
 export async function spendDesignTicket(
   storage: TicketStorage,
   ticket: string,
   now: number,
 ): Promise<boolean> {
-  if (!isDesignTicket(ticket)) return false;
-  const key = TICKET_PREFIX + ticket;
-  const expiresAt = await storage.get<number>(key);
-  if (expiresAt === undefined) return false;
-  await storage.delete(key);
-  return expiresAt > now;
+  return (await refuseDesignTicket(storage, ticket, now)) === null;
+}
+
+/** The last editor handshake the agent socket refused, and when. */
+export interface DesignSocketRefusal {
+  readonly reason: string;
+  readonly at: number;
+}
+
+const REFUSAL_KEY = "refusal";
+const MAX_REFUSAL_LENGTH = 200;
+
+/** Keeps why the last handshake was refused, for the design page to show. */
+export async function noteDesignRefusal(storage: TicketStorage, reason: string, now: number) {
+  const refusal: DesignSocketRefusal = { reason: reason.slice(0, MAX_REFUSAL_LENGTH), at: now };
+  await storage.put(REFUSAL_KEY, refusal);
+}
+
+/** The last refusal, or null; an editor that connects clears it. */
+export async function lastDesignRefusal(storage: TicketStorage): Promise<DesignSocketRefusal | null> {
+  return (await storage.get<DesignSocketRefusal>(REFUSAL_KEY)) ?? null;
+}
+
+export async function clearDesignRefusal(storage: TicketStorage) {
+  await storage.delete(REFUSAL_KEY);
 }
 
 /** Keeps at most `max - 1` live entries under `prefix`, dropping expired ones, so one more fits. */
@@ -245,29 +281,31 @@ async function prune(storage: TicketStorage, prefix: string, max: number, now: n
  * The socket handshake's check: a fresh ticket (spent now, and kept as a
  * reconnect grant), or a grant still in time while no editor holds the socket
  * (`editorOpen` false), so a leaked address never takes a live editor's place.
+ * Null to admit, else why not (said to the person on the design page).
  */
 export async function admitDesignTicket(
   storage: TicketStorage,
   ticket: string,
   now: number,
   editorOpen: boolean,
-): Promise<boolean> {
-  if (!isDesignTicket(ticket)) return false;
+): Promise<string | null> {
+  const refused = await refuseDesignTicket(storage, ticket, now);
+  if (!isDesignTicket(ticket)) return refused;
   const grant = GRANT_PREFIX + ticket;
-  if (await spendDesignTicket(storage, ticket, now)) {
+  if (refused === null) {
     await prune(storage, GRANT_PREFIX, MAX_DESIGN_GRANTS, now);
     await storage.put(grant, now + DESIGN_RECONNECT_TTL_MS);
-    return true;
+    return null;
   }
-  if (editorOpen) return false;
   const expiresAt = await storage.get<number>(grant);
-  if (expiresAt === undefined) return false;
+  if (expiresAt === undefined) return refused;
+  if (editorOpen) return "another editor holds the socket";
   if (expiresAt <= now) {
     await storage.delete(grant);
-    return false;
+    return "the editor's reconnect grant expired";
   }
   await storage.put(grant, now + DESIGN_RECONNECT_TTL_MS);
-  return true;
+  return null;
 }
 
 /** When the room last saw an editor connect and drop. */

@@ -202,25 +202,25 @@ describe("reconnect grants", () => {
   it("let a spent ticket reconnect its editor while no other editor holds the socket", async () => {
     const room = memoryStorage();
     const { ticket } = await issueDesignTicket(room, 0);
-    expect(await admitDesignTicket(room, ticket, 1, false)).toBe(true);
+    expect(await admitDesignTicket(room, ticket, 1, false)).toBeNull();
     // A drop: the editor reconnects to the same address.
-    expect(await admitDesignTicket(room, ticket, 5_000, false)).toBe(true);
+    expect(await admitDesignTicket(room, ticket, 5_000, false)).toBeNull();
     // Another editor holds the socket: a reused address never takes its place.
-    expect(await admitDesignTicket(room, ticket, 6_000, true)).toBe(false);
+    expect(await admitDesignTicket(room, ticket, 6_000, true)).not.toBeNull();
     // Each use renews it; past its time it is gone.
-    expect(await admitDesignTicket(room, ticket, 5_000 + DESIGN_RECONNECT_TTL_MS - 1, false)).toBe(true);
+    expect(await admitDesignTicket(room, ticket, 5_000 + DESIGN_RECONNECT_TTL_MS - 1, false)).toBeNull();
     const later = 5_000 + 2 * DESIGN_RECONNECT_TTL_MS;
-    expect(await admitDesignTicket(room, ticket, later, false)).toBe(false);
-    expect(await admitDesignTicket(room, ticket, later - 1, false)).toBe(false);
+    expect(await admitDesignTicket(room, ticket, later, false)).not.toBeNull();
+    expect(await admitDesignTicket(room, ticket, later - 1, false)).not.toBeNull();
     // Never issued here, or malformed.
-    expect(await admitDesignTicket(memoryStorage(), ticket, 1, false)).toBe(false);
-    expect(await admitDesignTicket(room, "x", 1, false)).toBe(false);
+    expect(await admitDesignTicket(memoryStorage(), ticket, 1, false)).not.toBeNull();
+    expect(await admitDesignTicket(room, "x", 1, false)).not.toBeNull();
   });
 
   it("a fresh ticket still replaces an open editor", async () => {
     const room = memoryStorage();
     const { ticket } = await issueDesignTicket(room, 0);
-    expect(await admitDesignTicket(room, ticket, 1, true)).toBe(true);
+    expect(await admitDesignTicket(room, ticket, 1, true)).toBeNull();
   });
 });
 

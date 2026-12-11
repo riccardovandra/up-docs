@@ -12,6 +12,8 @@
 
 .folder-main {
   min-width: 0;
+  /* Lists size their columns to this width, not the window's. */
+  container-type: inline-size;
 }
 
 /* The views put their toolbar first; inside the layout it needs no top gap. */
