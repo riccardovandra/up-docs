@@ -5,18 +5,23 @@
 import { DurableObject } from "cloudflare:workers";
 
 import {
+  admitDesignTicket,
   clearDesignRefusal,
+  DESIGN_RECONNECT_WAIT_MS,
   DesignBridge,
+  editorMayReconnect,
   issueDesignTicket,
   lastDesignRefusal,
   noteDesignRefusal,
-  refuseDesignTicket,
   type DesignBridgeAnswer,
   type DesignSocketRefusal,
+  type EditorSeen,
 } from "./designBridge.ts";
 import type { Env } from "./env.ts";
 
 const EDITOR_TAG = "editor";
+const SEEN_KEY = "editor:seen";
+const POLL_MS = 250;
 
 export interface EditorAttachment {
   /** Order of connection: the highest is the newest, the one commands go to. */
@@ -82,7 +87,23 @@ export class DesignRoom extends DurableObject<Env> {
     args: unknown,
     expectedEditor?: string | null,
   ): Promise<DesignBridgeAnswer> {
+    if (!this.newestEditor()) await this.awaitReconnect();
     return this.bridge.command(command, args, expectedEditor);
+  }
+
+  /** An editor that just dropped reconnects in seconds on its own: give it that long. */
+  private async awaitReconnect(): Promise<void> {
+    const seen = (await this.ctx.storage.get<EditorSeen>(SEEN_KEY)) ?? {};
+    if (!editorMayReconnect(seen, Date.now())) return;
+    const until = Date.now() + DESIGN_RECONNECT_WAIT_MS;
+    while (!this.newestEditor() && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
+  }
+
+  private async noteSeen(change: EditorSeen): Promise<void> {
+    const seen = (await this.ctx.storage.get<EditorSeen>(SEEN_KEY)) ?? {};
+    await this.ctx.storage.put(SEEN_KEY, { ...seen, ...change });
   }
 
   /** The editor's socket handshake; the Worker checked its path, method and Origin. */
@@ -91,12 +112,15 @@ export class DesignRoom extends DurableObject<Env> {
       return new Response("Expected WebSocket", { status: 426 });
     }
     const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
-    const refused = await refuseDesignTicket(this.ctx.storage, ticket, Date.now());
+    // A spent ticket reconnects its editor only while no other holds the socket.
+    const editorOpen = this.sockets().length > 0;
+    const refused = await admitDesignTicket(this.ctx.storage, ticket, Date.now(), editorOpen);
     if (refused !== null) {
       await noteDesignRefusal(this.ctx.storage, refused, Date.now());
       return new Response("Ticket refused", { status: 403 });
     }
     await clearDesignRefusal(this.ctx.storage);
+    await this.noteSeen({ connectedAt: Date.now() });
     const older = this.sockets();
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [EDITOR_TAG]);
@@ -124,6 +148,10 @@ export class DesignRoom extends DurableObject<Env> {
 
   override async webSocketClose(socket: WebSocket, code: number): Promise<void> {
     this.bridge.dropped(socket);
+    // A replaced editor (closed by the room with 1000) leaves a newer one open.
+    if (this.sockets().every((entry) => entry.socket === socket)) {
+      await this.noteSeen({ droppedAt: Date.now() });
+    }
     // 1005, 1006 and 1015 describe a close and may not be sent in one.
     try {
       socket.close(code === 1005 || code === 1006 || code === 1015 ? 1000 : code, "closing");
@@ -134,6 +162,9 @@ export class DesignRoom extends DurableObject<Env> {
 
   override async webSocketError(socket: WebSocket): Promise<void> {
     this.bridge.dropped(socket);
+    if (this.sockets().every((entry) => entry.socket === socket)) {
+      await this.noteSeen({ droppedAt: Date.now() });
+    }
   }
 }
 

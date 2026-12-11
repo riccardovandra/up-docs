@@ -3,9 +3,10 @@
 // `up-designer:load`, and `up-designer:connect {socketURL}` to reconnect.
 //
 // Each address holds a one-use ticket (src/worker/designAgent.ts). The editor
-// reconnects to the same address after a drop, which a spent ticket refuses,
-// so the page checks now and then whether an editor still holds the socket,
-// and hands it a fresh address when none does. It never takes the socket from
+// reconnects to the same address after a drop, which the room lets it do while
+// no other editor holds the socket (designBridge.ts). As a fallback, the page
+// checks now and then whether an editor still holds the socket, and hands it a
+// fresh address when none does. It never takes the socket from
 // another editor (`ifDisconnected`), so two open tabs do not fight over it.
 //
 // Every check also reports what it found (AgentStatus), so the page can say

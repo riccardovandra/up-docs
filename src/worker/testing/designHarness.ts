@@ -5,9 +5,9 @@ import {
   clearDesignRefusal,
   DesignBridge,
   issueDesignTicket,
+  admitDesignTicket,
   lastDesignRefusal,
   noteDesignRefusal,
-  refuseDesignTicket,
   type BridgeSocket,
   type TicketStorage,
 } from "../designBridge.ts";
@@ -243,7 +243,7 @@ export function makeDesignRooms(input: { readonly isolatedEditor?: boolean } = {
       fetch: async (request: Request) => {
         handshakes.push(request);
         const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
-        const refused = await refuseDesignTicket(storage, ticket, clock.now);
+        const refused = await admitDesignTicket(storage, ticket, clock.now, newest() !== null);
         if (refused !== null) {
           await noteDesignRefusal(storage, refused, clock.now);
           return new Response("Ticket refused", { status: 403 });

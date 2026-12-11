@@ -4,6 +4,10 @@ import {
   DESIGN_COMMAND_TIMEOUT_MS,
   DESIGN_TICKET_TTL_MS,
   DesignBridge,
+  admitDesignTicket,
+  DESIGN_RECENT_DROP_MS,
+  DESIGN_RECONNECT_TTL_MS,
+  editorMayReconnect,
   issueDesignTicket,
   MAX_DESIGN_TICKETS,
   spendDesignTicket,
@@ -191,5 +195,42 @@ describe("design tickets", () => {
     expect(await spendDesignTicket(room, tickets.at(-1)!.ticket, 30)).toBe(true);
     await issueDesignTicket(room, DESIGN_TICKET_TTL_MS + 1_000);
     expect(room.map.size).toBe(1);
+  });
+});
+
+describe("reconnect grants", () => {
+  it("let a spent ticket reconnect its editor while no other editor holds the socket", async () => {
+    const room = memoryStorage();
+    const { ticket } = await issueDesignTicket(room, 0);
+    expect(await admitDesignTicket(room, ticket, 1, false)).toBeNull();
+    // A drop: the editor reconnects to the same address.
+    expect(await admitDesignTicket(room, ticket, 5_000, false)).toBeNull();
+    // Another editor holds the socket: a reused address never takes its place.
+    expect(await admitDesignTicket(room, ticket, 6_000, true)).not.toBeNull();
+    // Each use renews it; past its time it is gone.
+    expect(await admitDesignTicket(room, ticket, 5_000 + DESIGN_RECONNECT_TTL_MS - 1, false)).toBeNull();
+    const later = 5_000 + 2 * DESIGN_RECONNECT_TTL_MS;
+    expect(await admitDesignTicket(room, ticket, later, false)).not.toBeNull();
+    expect(await admitDesignTicket(room, ticket, later - 1, false)).not.toBeNull();
+    // Never issued here, or malformed.
+    expect(await admitDesignTicket(memoryStorage(), ticket, 1, false)).not.toBeNull();
+    expect(await admitDesignTicket(room, "x", 1, false)).not.toBeNull();
+  });
+
+  it("a fresh ticket still replaces an open editor", async () => {
+    const room = memoryStorage();
+    const { ticket } = await issueDesignTicket(room, 0);
+    expect(await admitDesignTicket(room, ticket, 1, true)).toBeNull();
+  });
+});
+
+describe("waiting for a dropped editor", () => {
+  it("waits after a recent drop, or after a connect never seen to drop", () => {
+    expect(editorMayReconnect({}, 1_000)).toBe(false);
+    expect(editorMayReconnect({ connectedAt: 0, droppedAt: 10 }, 10 + DESIGN_RECENT_DROP_MS - 1)).toBe(true);
+    expect(editorMayReconnect({ connectedAt: 0, droppedAt: 10 }, 10 + DESIGN_RECENT_DROP_MS)).toBe(false);
+    // The room restarted under a connected editor: no drop was seen.
+    expect(editorMayReconnect({ connectedAt: 10, droppedAt: 0 }, 60_000)).toBe(true);
+    expect(editorMayReconnect({ connectedAt: 10 }, 10 + DESIGN_RECONNECT_TTL_MS)).toBe(false);
   });
 });
