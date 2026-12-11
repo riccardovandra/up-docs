@@ -12,6 +12,12 @@
 // The socket's only credential is a one-use ticket, issued to the design page
 // (session, editor role) and spent by the handshake. Tickets live in the
 // room's storage, so they outlast the room going to sleep.
+//
+// The editor reconnects to the same address on its own after a drop (a network
+// blip, the room restarting on a deploy). A spent ticket therefore becomes a
+// reconnect grant: its own editor may use it again while no other editor holds
+// the socket, for DESIGN_RECONNECT_TTL_MS after its last use. Without it, a
+// drop in a background tab lasted until the tab came to the front again.
 
 /** How long a ticket waits for its handshake. The design page asks for a new one on reconnect. */
 export const DESIGN_TICKET_TTL_MS = 60_000;
@@ -19,6 +25,14 @@ export const DESIGN_TICKET_TTL_MS = 60_000;
 export const DESIGN_COMMAND_TIMEOUT_MS = 20_000;
 /** Unspent tickets one room keeps; the oldest go first. */
 export const MAX_DESIGN_TICKETS = 20;
+/** How long a spent ticket lets its editor reconnect after its last use. */
+export const DESIGN_RECONNECT_TTL_MS = 12 * 60 * 60_000;
+/** Reconnect grants one room keeps; the oldest go first. */
+export const MAX_DESIGN_GRANTS = 20;
+/** How long a command waits for an editor that just dropped to reconnect. */
+export const DESIGN_RECONNECT_WAIT_MS = 10_000;
+/** A drop this recent may still reconnect: commands wait for it. */
+export const DESIGN_RECENT_DROP_MS = 2 * 60_000;
 
 /** What the room forwards to the editor. `eval` and the editor's file commands never are. */
 export const DESIGN_BRIDGE_COMMANDS = ["tool", "undo", "redo", "export", "selection"] as const;
@@ -175,6 +189,7 @@ export interface TicketStorage {
 }
 
 const TICKET_PREFIX = "ticket:";
+const GRANT_PREFIX = "grant:";
 
 function randomTicket(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -212,4 +227,64 @@ export async function spendDesignTicket(
   if (expiresAt === undefined) return false;
   await storage.delete(key);
   return expiresAt > now;
+}
+
+/** Keeps at most `max - 1` live entries under `prefix`, dropping expired ones, so one more fits. */
+async function prune(storage: TicketStorage, prefix: string, max: number, now: number) {
+  const kept = await storage.list<number>({ prefix });
+  const stale = [...kept].filter(([, expiresAt]) => expiresAt <= now).map(([key]) => key);
+  const live = [...kept]
+    .filter(([, expiresAt]) => expiresAt > now)
+    .sort((a, b) => a[1] - b[1])
+    .map(([key]) => key);
+  const over = live.slice(0, Math.max(0, live.length - (max - 1)));
+  if (stale.length + over.length > 0) await storage.delete([...stale, ...over]);
+}
+
+/**
+ * The socket handshake's check: a fresh ticket (spent now, and kept as a
+ * reconnect grant), or a grant still in time while no editor holds the socket
+ * (`editorOpen` false), so a leaked address never takes a live editor's place.
+ */
+export async function admitDesignTicket(
+  storage: TicketStorage,
+  ticket: string,
+  now: number,
+  editorOpen: boolean,
+): Promise<boolean> {
+  if (!isDesignTicket(ticket)) return false;
+  const grant = GRANT_PREFIX + ticket;
+  if (await spendDesignTicket(storage, ticket, now)) {
+    await prune(storage, GRANT_PREFIX, MAX_DESIGN_GRANTS, now);
+    await storage.put(grant, now + DESIGN_RECONNECT_TTL_MS);
+    return true;
+  }
+  if (editorOpen) return false;
+  const expiresAt = await storage.get<number>(grant);
+  if (expiresAt === undefined) return false;
+  if (expiresAt <= now) {
+    await storage.delete(grant);
+    return false;
+  }
+  await storage.put(grant, now + DESIGN_RECONNECT_TTL_MS);
+  return true;
+}
+
+/** When the room last saw an editor connect and drop. */
+export interface EditorSeen {
+  readonly connectedAt?: number;
+  readonly droppedAt?: number;
+}
+
+/**
+ * Whether a command finding no editor should wait for one to reconnect: one
+ * dropped within DESIGN_RECENT_DROP_MS, or one connected and never seen to drop
+ * (the room restarted under it) within the grant's time.
+ */
+export function editorMayReconnect(seen: EditorSeen, now: number): boolean {
+  const { connectedAt, droppedAt } = seen;
+  if (droppedAt !== undefined && (connectedAt === undefined || droppedAt >= connectedAt)) {
+    return now - droppedAt < DESIGN_RECENT_DROP_MS;
+  }
+  return connectedAt !== undefined && now - connectedAt < DESIGN_RECONNECT_TTL_MS;
 }

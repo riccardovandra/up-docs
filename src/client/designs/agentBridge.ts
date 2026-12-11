@@ -3,9 +3,10 @@
 // `up-designer:load`, and `up-designer:connect {socketURL}` to reconnect.
 //
 // Each address holds a one-use ticket (src/worker/designAgent.ts). The editor
-// reconnects to the same address after a drop, which a spent ticket refuses,
-// so the page checks now and then whether an editor still holds the socket,
-// and hands it a fresh address when none does. It never takes the socket from
+// reconnects to the same address after a drop, which the room lets it do while
+// no other editor holds the socket (designBridge.ts). As a fallback, the page
+// checks now and then whether an editor still holds the socket, and hands it a
+// fresh address when none does. It never takes the socket from
 // another editor (`ifDisconnected`), so two open tabs do not fight over it.
 
 /** How often an open editor's page checks the agent socket. */
@@ -35,15 +36,17 @@ export async function getAgentSocketURL(designId: string): Promise<string | null
 }
 
 /**
- * Keeps the editor's agent socket up: every AGENT_SOCKET_CHECK_MS while the page
- * is visible, and when it becomes visible again, `send` gets a fresh address if
- * no editor holds the socket. Returns what stops it.
+ * Keeps the editor's agent socket up: every AGENT_SOCKET_CHECK_MS, and when the
+ * page becomes visible again, `send` gets a fresh address if no editor holds
+ * the socket. It checks in a background tab too (browsers slow the timer there,
+ * to about once a minute): an agent works while the user looks elsewhere.
+ * Returns what stops it.
  */
 export function keepAgentSocket(designId: string, send: (socketURL: string) => void): () => void {
   let stopped = false;
   let checking = false;
   const check = async () => {
-    if (stopped || checking || document.visibilityState !== "visible") return;
+    if (stopped || checking) return;
     checking = true;
     try {
       const answer = await askTicket(designId, true);
