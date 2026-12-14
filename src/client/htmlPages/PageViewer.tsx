@@ -7,6 +7,7 @@ import { TitleDialog } from "../home/TitleDialog.tsx";
 import { useLockedProject } from "../lockedProject.ts";
 import { navigate } from "../router.ts";
 import { ShareButton } from "../share/ShareButton.tsx";
+import { nextShownVersion, useRereadWhileVisible } from "./pageRefresh.ts";
 import { formatBytes, PAGES_PATH, pagesApi, uploadErrorText } from "./pagesApi.ts";
 import "../home/home.css";
 import "./pages.css";
@@ -39,6 +40,8 @@ export function PageViewer(props: { readonly pageId: string }) {
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** The newest version the view knew of, to tell whether the person was on it. */
+  const knownLatest = useRef<number | null>(null);
   // The section the address names, passed to the page when it opens or the address changes.
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
@@ -50,8 +53,10 @@ export function PageViewer(props: { readonly pageId: string }) {
   const load = useCallback(async () => {
     try {
       const loaded = await pagesApi.get(pageId);
+      const previousLatest = knownLatest.current;
+      knownLatest.current = loaded.version;
       setPage(loaded);
-      setVersion((shown) => shown ?? loaded.version);
+      setVersion((shown) => nextShownVersion(shown, previousLatest, loaded.version));
       setFailed(false);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 404) setMissing(true);
@@ -62,6 +67,8 @@ export function PageViewer(props: { readonly pageId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+  // A version an agent uploads appears in the list, and on screen if the newest was shown.
+  useRereadWhileVisible(() => void load());
 
   const back = (label: string) => (
     <button type="button" className="button secondary" onClick={() => navigate(PAGES_PATH)}>
@@ -100,6 +107,7 @@ export function PageViewer(props: { readonly pageId: string }) {
     setNotice(null);
     try {
       const updated = await pagesApi.addVersion(pageId, file);
+      knownLatest.current = updated.version;
       setPage(updated);
       setVersion(updated.version);
     } catch (cause) {
