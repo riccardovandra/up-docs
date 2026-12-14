@@ -18,6 +18,7 @@ import { NoProjectBadge, ProjectBadge } from "../home/ProjectSwitcher.tsx";
 import { TitleDialog } from "../home/TitleDialog.tsx";
 import { navigate } from "../router.ts";
 import { PageIcon } from "./PageIcon.tsx";
+import { useRereadWhileVisible } from "./pageRefresh.ts";
 import { formatBytes, pagesApi, titleFromFile, uploadErrorText } from "./pagesApi.ts";
 import "./pages.css";
 
@@ -62,6 +63,8 @@ export function PagesView(props: {
   useEffect(() => {
     void reload();
   }, [reload]);
+  // A page an agent uploads appears without a reload.
+  useRereadWhileVisible(() => void reload());
 
   const inScope = useMemo(
     () => diagramsInScope(pages ?? [], props.scope, props.projects),
