@@ -41,8 +41,8 @@ const isDrawio = (node: ProseMirrorNode) => isDrawioLanguage(node.attrs.language
 const isPage = (node: ProseMirrorNode) => isPageLanguage(node.attrs.language as string | null);
 /** ```t3-design blocks: a design from the library, shown by its id (S4). */
 const isDesign = (node: ProseMirrorNode) => isDesignLanguage(node.attrs.language as string | null);
-/** Blocks shown as something other than their source until the caret enters them. */
-const hidesSource = (node: ProseMirrorNode) =>
+/** Blocks shown as something other than their source until the caret enters them. Word counts skip them. */
+export const hidesSource = (node: ProseMirrorNode) =>
   isDiagram(node) ||
   isVideo(node) ||
   isEmbed(node) ||

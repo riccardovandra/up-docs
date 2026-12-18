@@ -21,6 +21,7 @@ import { DocToolbar } from "../doc/toolbar/DocToolbar.tsx";
 import { CommentIcon } from "../doc/toolbar/icons.tsx";
 import { useStableCallback } from "../doc/useStableCallback.ts";
 import { TabEditor } from "../editor/TabEditor.tsx";
+import { WordCount, WordCountToggle } from "../editor/wordCount/WordCount.tsx";
 import { useMe } from "../me.ts";
 import { navigate } from "../router.ts";
 import { DocSaver } from "./docSaver.ts";
@@ -307,6 +308,7 @@ function LocalDoc(props: { readonly path: string; readonly source: DocSource }) 
           />
           {canComment ? (
             <div className="doc-toolbar-aside">
+              <WordCountToggle />
               <ResolvedComments
                 threads={resolvedThreads}
                 onReopen={(commentId) =>
@@ -407,6 +409,7 @@ function LocalDoc(props: { readonly path: string; readonly source: DocSource }) 
           <OutlineRail editor={editor} />
         </aside>
       </div>
+      <WordCount editor={editor} />
     </div>
   );
 }

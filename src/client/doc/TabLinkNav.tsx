@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import type { Tab } from "../../shared/protocol.ts";
 import { TAB_LINK_ATTRIBUTE } from "../editor/tabLinks.ts";
+import { countWords } from "../editor/wordCount/count.ts";
 import { docPath, navigate } from "../router.ts";
 
 const MAX_HEADINGS = 6;
@@ -18,10 +19,6 @@ export function tabHeadings(markdown: string): ReadonlyArray<string> {
     if (headings.length === MAX_HEADINGS) break;
   }
   return headings;
-}
-
-export function wordCount(markdown: string): number {
-  return markdown.split(/\s+/).filter((word) => /\w/.test(word)).length;
 }
 
 interface Hover {
@@ -124,7 +121,7 @@ export function TabLinkNav(props: {
                 <>
                   <div className="tab-link-card-title">{target.title || "Untitled"}</div>
                   <div className="tab-link-card-meta">
-                    {wordCount(target.markdown).toLocaleString()} words
+                    {countWords(target.markdown).toLocaleString()} words
                   </div>
                   {tabHeadings(target.markdown).length > 0 ? (
                     <ul>

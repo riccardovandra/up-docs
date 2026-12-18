@@ -41,6 +41,7 @@ import { DocHeader } from "../doc/header/DocHeader.tsx";
 import { docAbilities } from "../doc/header/docAbilities.ts";
 import { OutlineRail } from "../doc/OutlineRail.tsx";
 import { TabLinkNav } from "../doc/TabLinkNav.tsx";
+import { WordCount, WordCountToggle } from "../editor/wordCount/WordCount.tsx";
 import { useColumnWidth } from "../doc/toolbar/columnWidth.ts";
 import { DocToolbar } from "../doc/toolbar/DocToolbar.tsx";
 import { useDocDesigns } from "../editor/design/DocDesigns.tsx";
@@ -791,6 +792,7 @@ export function DocPage(props: {
             {...tabActions}
           />
           <div className="doc-toolbar-aside">
+            <WordCountToggle />
             <DocThreads
               threads={threadLinks}
               openable={openable}
@@ -946,6 +948,7 @@ export function DocPage(props: {
           <OutlineRail editor={editor} />
         </aside>
       </div>
+      <WordCount editor={editor} />
       {diagrams.element}
       {designPicker}
     </div>
