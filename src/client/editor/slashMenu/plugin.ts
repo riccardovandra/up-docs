@@ -41,8 +41,8 @@ export function canOpenAt(state: EditorState, $pos: ResolvedPos): boolean {
 
 /**
  * The open menu after `tr`, or null once it closes: the "/" was deleted, the
- * caret left its block or moved before it, the query grew past its limit, or
- * a space ended a query nothing matches.
+ * caret moved without typing or left its block, the query grew past its
+ * limit, began with a space, or a space ended a query nothing matches.
  */
 export function nextSlashState(
   previous: SlashState | null,
@@ -55,6 +55,8 @@ export function nextSlashState(
   let from: number;
   if (meta && "open" in meta) from = meta.open;
   else if (previous) {
+    // Arrows or a click move the caret off the query's end: the menu would act on other text.
+    if (!tr.docChanged && tr.selectionSet) return null;
     const mapped = tr.mapping.mapResult(previous.from, 1);
     if (mapped.deleted) return null;
     from = mapped.pos;
@@ -71,7 +73,8 @@ export function nextSlashState(
   if (doc.textBetween(from, from + 1) !== "/") return null;
   const query = doc.textBetween(from + 1, head, "\n", "\n");
   if (query.length > MAX_QUERY || query.includes("\n")) return null;
-  if (/\s/.test(query) && !hasMatches(query)) return null;
+  // "/ " is prose, as in Notion; so is a spaced query nothing matches.
+  if (/^\s/.test(query) || (/\s/.test(query) && !hasMatches(query))) return null;
   return { from, query };
 }
 

@@ -118,6 +118,8 @@ export function SlashMenuPopup(props: {
   const keys = useRef<(event: KeyboardEvent) => boolean>(() => false);
   keys.current = (event) => {
     if (event.isComposing) return false;
+    // Shift+Enter, Shift+Tab and shortcuts keep their own meaning.
+    if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (ordered.length === 0) return false;
       const step = event.key === "ArrowDown" ? 1 : -1;

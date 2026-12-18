@@ -32,6 +32,8 @@ export type SlashIcon =
   | "drawio"
   | "design";
 
+export type SlashList = "bulletList" | "orderedList" | "taskList";
+
 /**
  * One block the "/" menu inserts. `run` is called with the caret in an empty
  * block: the one the "/query" was typed in, or a new one below it when that
@@ -45,6 +47,8 @@ export interface SlashItem {
   /** Other words that find it: markdown shorthands, Notion's names. */
   readonly aliases: ReadonlyArray<string>;
   readonly icon: SlashIcon;
+  /** For list items: the list it makes. An empty item of that list stays put; others leave their list first. */
+  readonly list?: SlashList;
   readonly run: (context: InsertContext) => void;
   /** False hides the item, e.g. a toolbar action this page did not register. */
   readonly available?: () => boolean;
@@ -54,7 +58,7 @@ const chain = (editor: Editor) => editor.chain().focus();
 
 /** Wraps the block in a list, unless it is in one of that kind already (toggling would unwrap it). */
 const list =
-  (name: "bulletList" | "orderedList" | "taskList") =>
+  (name: SlashList) =>
   ({ editor }: InsertContext) => {
     if (editor.isActive(name)) return;
     const run = chain(editor);
@@ -105,6 +109,7 @@ export const SLASH_ITEMS: ReadonlyArray<SlashItem> = [
     group: "basic",
     aliases: ["ul", "bullet", "unordered", "-", "*"],
     icon: "bullet",
+    list: "bulletList",
     run: list("bulletList"),
   },
   {
@@ -114,6 +119,7 @@ export const SLASH_ITEMS: ReadonlyArray<SlashItem> = [
     group: "basic",
     aliases: ["ol", "ordered", "1."],
     icon: "numbered",
+    list: "orderedList",
     run: list("orderedList"),
   },
   {
@@ -123,6 +129,7 @@ export const SLASH_ITEMS: ReadonlyArray<SlashItem> = [
     group: "basic",
     aliases: ["todo", "checkbox", "checklist", "task", "[]"],
     icon: "todo",
+    list: "taskList",
     run: list("taskList"),
   },
   {

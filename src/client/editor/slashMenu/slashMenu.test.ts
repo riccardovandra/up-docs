@@ -5,7 +5,7 @@ import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it } from "vitest";
 
 import { createEditorExtensions } from "../extensions.ts";
-import { clearSlashQuery } from "./apply.ts";
+import { clearSlashQuery, prepareSlashInsert } from "./apply.ts";
 import { SLASH_ITEMS } from "./items.ts";
 import { filterSlashItems, hasSlashMatches } from "./match.ts";
 import { canOpenAt, slashMenuKey, slashMenuPlugin, slashMenuState } from "./plugin.ts";
@@ -104,6 +104,19 @@ describe("slash trigger", () => {
     expect(slashMenuState(type(closed, "b"))).toBeNull();
   });
 
+  it("closes on a space right after the slash, so prose like \"either / or\" stays prose", () => {
+    const state = type(typeSlash(type(stateOf("either", "either"), " ")), " or");
+    expect(slashMenuState(state)).toBeNull();
+  });
+
+  it("closes when the caret moves without typing", () => {
+    const open = type(typeSlash(stateOf("")), "hea");
+    const back = open.apply(
+      open.tr.setSelection(TextSelection.create(open.doc, open.selection.head - 1)),
+    );
+    expect(slashMenuState(back)).toBeNull();
+  });
+
   it("does not open for a slash that was only inserted, not typed", () => {
     expect(slashMenuState(type(stateOf(""), "/"))).toBeNull();
   });
@@ -169,5 +182,59 @@ describe("clearSlashQuery", () => {
     expect(next.doc.child(1).content.size).toBe(0);
     expect(next.selection.$head.parent).toBe(next.doc.child(1));
     expect(serialize(next.doc)).not.toContain("/todo");
+  });
+
+  it("drops the space before a query that ended the block", () => {
+    const open = type(typeSlash(type(stateOf("Intro", "Intro"), " ")), "h1");
+    const next = open.apply(clearSlashQuery(open, slashMenuState(open)!));
+    expect(next.doc.firstChild!.textContent).toBe("Intro");
+    expect(next.selection.$head.parent).toBe(next.doc.child(1));
+  });
+
+  it("opens a new list item below a list item that has text", () => {
+    const open = type(typeSlash(type(stateOf("- one\n- two", "two"), " ")), "todo");
+    const next = open.apply(clearSlashQuery(open, slashMenuState(open)!));
+    expect(serialize(next.doc)).toBe("- one\n- two\n-");
+    const { $head } = next.selection;
+    expect($head.parent.content.size).toBe(0);
+    expect($head.node($head.depth - 1).type.name).toBe("listItem");
+    expect($head.node($head.depth - 2).childCount).toBe(3);
+  });
+});
+
+describe("prepareSlashInsert", () => {
+  /** "/" typed into the empty last item of `source`'s list, then readied for an item making `keep`. */
+  function readied(source: string, keep?: "bulletList" | "orderedList" | "taskList") {
+    const start = stateOf(source, "b");
+    // Empty the last item: delete its "b".
+    const emptied = start.apply(start.tr.delete(start.selection.head - 1, start.selection.head));
+    const open = typeSlash(emptied);
+    return open.apply(prepareSlashInsert(open, slashMenuState(open)!, keep));
+  }
+  const kinds = (state: EditorState) => {
+    const names: Array<string> = [];
+    state.doc.forEach((node) => names.push(node.type.name));
+    return names;
+  };
+
+  it("takes an empty list item out of its list for a block", () => {
+    const next = readied("- a\n- b");
+    expect(kinds(next)).toEqual(["bulletList", "paragraph"]);
+    expect(next.selection.$head.parent).toBe(next.doc.child(1));
+    expect(slashMenuState(next)).toBeNull();
+  });
+
+  it("lifts a nested empty item all the way out", () => {
+    expect(kinds(readied("- a\n  - b"))).toEqual(["bulletList", "paragraph"]);
+  });
+
+  it("keeps an empty item in a list of the kind being made", () => {
+    const next = readied("- a\n- b", "bulletList");
+    expect(kinds(next)).toEqual(["bulletList"]);
+    expect(next.doc.child(0).childCount).toBe(2);
+  });
+
+  it("takes an item out of a list of another kind", () => {
+    expect(kinds(readied("1. a\n2. b", "bulletList"))).toEqual(["orderedList", "paragraph"]);
   });
 });
