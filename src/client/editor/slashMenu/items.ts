@@ -19,6 +19,10 @@ export type SlashIcon =
   | "bullet"
   | "numbered"
   | "todo"
+  | "toggle"
+  | "toggle-h1"
+  | "toggle-h2"
+  | "toggle-h3"
   | "quote"
   | "divider"
   | "table"
@@ -132,6 +136,26 @@ export const SLASH_ITEMS: ReadonlyArray<SlashItem> = [
     list: "taskList",
     run: list("taskList"),
   },
+  {
+    id: "toggle-list",
+    title: "Toggle list",
+    description: "Hide and show content inside.",
+    group: "basic",
+    aliases: ["toggle", "details", "collapse", ">>"],
+    icon: "toggle",
+    run: ({ editor }) => void chain(editor).setToggle().run(),
+  },
+  ...([1, 2, 3] as const).map(
+    (level): SlashItem => ({
+      id: `toggle-heading-${level}`,
+      title: `Toggle heading ${level}`,
+      description: "A heading that hides and shows content.",
+      group: "basic",
+      aliases: [`toggle h${level}`, "toggle", "collapse"],
+      icon: `toggle-h${level}`,
+      run: ({ editor }) => void chain(editor).setToggleHeading(level).run(),
+    }),
+  ),
   {
     id: "quote",
     title: "Quote",

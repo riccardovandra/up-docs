@@ -18,12 +18,12 @@ export const slashMenuKey = new PluginKey<SlashState | null>("docsCloudSlashMenu
 /** Longest query the menu keeps up with; past it the "/" is plain text. */
 const MAX_QUERY = 40;
 
-/** Blocks whose content is inline-only in markdown: a "/" there inserts nothing. */
-const INLINE_ONLY = new Set(["tableCell", "tableHeader"]);
+/** Blocks that hold one line of text: markdown table cells and toggle titles. A "/" there inserts nothing. */
+const INLINE_ONLY = new Set(["tableCell", "tableHeader", "toggleSummary"]);
 
 /**
  * Whether a "/" typed at `$pos` opens the menu: in a text block that is not
- * code, outside inline code and markdown table cells, at the start of the
+ * code, outside inline code, markdown table cells and toggle titles, at the start of the
  * block or after whitespace.
  */
 export function canOpenAt(state: EditorState, $pos: ResolvedPos): boolean {

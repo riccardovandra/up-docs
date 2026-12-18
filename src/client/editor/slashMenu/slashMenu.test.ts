@@ -5,6 +5,7 @@ import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it } from "vitest";
 
 import { createEditorExtensions } from "../extensions.ts";
+import { setToggle } from "../toggle/toggleCommands.ts";
 import { clearSlashQuery, prepareSlashInsert } from "./apply.ts";
 import { SLASH_ITEMS } from "./items.ts";
 import { filterSlashItems, hasSlashMatches } from "./match.ts";
@@ -65,6 +66,14 @@ describe("slash trigger", () => {
     expect(slashMenuState(typeSlash(stateOf("```\nconst a\n```", "const ")))).toBeNull();
     expect(slashMenuState(typeSlash(stateOf("x `code ` y", "code ")))).toBeNull();
     expect(slashMenuState(typeSlash(stateOf("| a | b |\n|---|---|\n| c e | d |", "c ")))).toBeNull();
+  });
+
+  it("opens in a toggle's body but not in its title", () => {
+    const source = "<details open>\n<summary>Title here</summary>\n\nBody here\n\n</details>";
+    const body = typeSlash(type(stateOf(source, "Body"), " "));
+    expect(slashMenuState(body)?.query).toBe("");
+    const title = typeSlash(type(stateOf(source, "Title"), " "));
+    expect(slashMenuState(title)).toBeNull();
   });
 
   it("tracks the query as it is typed", () => {
@@ -138,6 +147,12 @@ describe("slash item matching", () => {
     expect(titles("table")[0]).toBe("Table");
     expect(titles("Code")[0]).toBe("Code block");
     expect(titles("linkedin")[0]).toBe("Embed post");
+    expect(titles("toggle")[0]).toBe("Toggle list");
+    expect(titles("details")[0]).toBe("Toggle list");
+    expect(titles(">>")[0]).toBe("Toggle list");
+    expect(titles("toggle h2")[0]).toBe("Toggle heading 2");
+    // A plain heading still comes before its toggle twin.
+    expect(titles("h2").slice(0, 2)).toEqual(["Heading 2", "Toggle heading 2"]);
   });
 
   it("ranks exact and prefix matches first and keeps menu order on ties", () => {
@@ -236,5 +251,30 @@ describe("prepareSlashInsert", () => {
 
   it("takes an item out of a list of another kind", () => {
     expect(kinds(readied("1. a\n2. b", "bulletList"))).toEqual(["orderedList", "paragraph"]);
+  });
+});
+
+describe("toggle items", () => {
+  /** Readies the block for "/query" typed after `caretAfter`, then runs S2's toggle command on it. */
+  function toggled(source: string, caretAfter: string, heading: 1 | 2 | 3 | null) {
+    const open = type(typeSlash(type(stateOf(source, caretAfter), " ")), "toggle");
+    const tr = prepareSlashInsert(open, slashMenuState(open)!, undefined);
+    expect(setToggle(tr, heading)).toBe(true);
+    return open.apply(tr);
+  }
+
+  it("puts an empty toggle below a block that has text, the text unchanged", () => {
+    const next = toggled("Intro", "Intro", null);
+    expect(next.doc.firstChild!.textContent).toBe("Intro");
+    expect(next.doc.child(1).type.name).toBe("toggle");
+    expect(next.selection.$head.parent.type.name).toBe("toggleSummary");
+    expect(serialize(next.doc)).toMatch(/^Intro\n\n<details/);
+    expect(serialize(next.doc)).not.toContain("/toggle");
+  });
+
+  it("makes a toggle heading", () => {
+    const next = toggled("Intro", "Intro", 2);
+    expect(next.doc.child(1).type.name).toBe("toggle");
+    expect(serialize(next.doc)).not.toContain("/toggle");
   });
 });

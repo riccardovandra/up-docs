@@ -44,6 +44,15 @@ const ICONS: Record<SlashIcon, () => ReactNode> = {
     </Line>
   ),
   todo: () => <ChecklistIcon />,
+  toggle: () => (
+    <Line>
+      <path d="M2.5 3.5l3 2.5-3 2.5z" />
+      <path d="M8 6h6M6 11h8" />
+    </Line>
+  ),
+  "toggle-h1": () => glyph("▸H1"),
+  "toggle-h2": () => glyph("▸H2"),
+  "toggle-h3": () => glyph("▸H3"),
   quote: () => (
     <Line>
       <path d="M3 3v10M6.5 5h7M6.5 8h7M6.5 11h4.5" />
