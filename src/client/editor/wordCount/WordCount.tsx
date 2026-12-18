@@ -3,7 +3,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { useEffect, useState } from "react";
 
 import type { TextCounts } from "./count.ts";
-import { countDocument } from "./documentText.ts";
+import { countDocument, countSelection } from "./documentText.ts";
 import {
   isWordCountShortcut,
   setWordCountVisible,
@@ -52,7 +52,7 @@ function useCounts(editor: Editor): Counts | null {
         lastDoc = doc;
         docCounts = countDocument(doc);
       }
-      const selected = selection.empty ? null : countDocument(doc, selection.from, selection.to);
+      const selected = selection.empty ? null : countSelection(doc, selection);
       setCounts((previous) => {
         const next = {
           doc: docCounts,

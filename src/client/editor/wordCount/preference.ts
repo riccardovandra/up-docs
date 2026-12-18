@@ -27,10 +27,14 @@ export function writeWordCountVisible(
 
 /** Cmd+Shift+C on a Mac, Ctrl+Shift+C elsewhere (either is accepted), as in Google Docs. */
 export function isWordCountShortcut(
-  event: Pick<KeyboardEvent, "code" | "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">,
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">,
 ): boolean {
-  const isC = event.code === "KeyC" || event.key.toLowerCase() === "c";
-  return isC && event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey);
+  return (
+    event.key.toLowerCase() === "c" &&
+    event.shiftKey &&
+    !event.altKey &&
+    (event.metaKey || event.ctrlKey)
+  );
 }
 
 const localStore = (): Store | null => {

@@ -306,9 +306,9 @@ function LocalDoc(props: { readonly path: string; readonly source: DocSource }) 
             onMove={noop}
             onDelete={noop}
           />
-          {canComment ? (
-            <div className="doc-toolbar-aside">
-              <WordCountToggle />
+          <div className="doc-toolbar-aside">
+            <WordCountToggle />
+            {canComment ? (
               <ResolvedComments
                 threads={resolvedThreads}
                 onReopen={(commentId) =>
@@ -318,8 +318,8 @@ function LocalDoc(props: { readonly path: string; readonly source: DocSource }) 
                   quietly(comments.actions.delete(commentId).catch(commentFailed))
                 }
               />
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </div>
       <div className="doc-layout">

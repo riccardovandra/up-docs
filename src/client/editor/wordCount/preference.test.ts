@@ -15,8 +15,7 @@ const memoryStorage = () => {
   };
 };
 
-const key = (overrides: Partial<KeyboardEvent>) => ({
-  code: "KeyC",
+const key = (overrides: Partial<KeyboardEvent> & { code?: string }) => ({
   key: "C",
   metaKey: false,
   ctrlKey: false,
@@ -60,14 +59,15 @@ describe("isWordCountShortcut", () => {
     expect(isWordCountShortcut(key({ ctrlKey: true }))).toBe(true);
   });
 
-  it("follows the key's position on other layouts", () => {
-    expect(isWordCountShortcut(key({ metaKey: true, key: "j" }))).toBe(true);
+  it("follows the letter, not the key's position", () => {
+    expect(isWordCountShortcut(key({ metaKey: true, key: "j" }))).toBe(false);
+    expect(isWordCountShortcut(key({ metaKey: true, code: "KeyI", key: "c" }))).toBe(true);
   });
 
   it("ignores copy and other chords", () => {
     expect(isWordCountShortcut(key({ metaKey: true, shiftKey: false }))).toBe(false);
     expect(isWordCountShortcut(key({ metaKey: true, altKey: true }))).toBe(false);
     expect(isWordCountShortcut(key({}))).toBe(false);
-    expect(isWordCountShortcut(key({ ctrlKey: true, code: "KeyV", key: "V" }))).toBe(false);
+    expect(isWordCountShortcut(key({ ctrlKey: true, key: "V" }))).toBe(false);
   });
 });

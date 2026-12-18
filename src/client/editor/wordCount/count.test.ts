@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import { createEditorExtensions } from "../extensions.ts";
 import { countCharacters, countText, countWords } from "./count.ts";
-import { countDocument, documentText } from "./documentText.ts";
+import { CellSelection } from "@tiptap/pm/tables";
+import { EditorState } from "@tiptap/pm/state";
+
+import { countDocument, countSelection, documentText } from "./documentText.ts";
 
 const extensions = createEditorExtensions();
 const schema = getSchema(extensions);
@@ -77,5 +80,40 @@ describe("documentText", () => {
   it("separates lines broken inside a paragraph", () => {
     const doc = parse("one\\\ntwo");
     expect(countDocument(doc).words).toBe(2);
+  });
+
+  it("counts a rich table's cells, not its JSON", () => {
+    const table = {
+      id: "t1",
+      columns: [
+        { id: "a", name: "Name", type: "text" },
+        { id: "b", name: "Site", type: "link" },
+      ],
+      rows: [{ id: "r1", cells: { a: "Ada Lovelace", b: { text: "home page", url: "https://example.com" } } }],
+    };
+    const doc = parse("Intro\n\n```t3-table\n" + JSON.stringify(table) + "\n```");
+    expect(documentText(doc)).toBe("Intro\nName\nSite\nAda Lovelace\nhome page");
+  });
+
+  it("parts words around an inline image", () => {
+    const doc = parse("foo![x](https://example.com/a.png)bar");
+    expect(countDocument(doc).words).toBe(2);
+  });
+
+  it("sums block counts to the same totals as the whole text", () => {
+    const doc = parse("# A title\n\nSome *body* text.\n\n- one\n- two\n\n```\ncode here\n```");
+    expect(countDocument(doc)).toEqual(countText(documentText(doc)));
+  });
+
+  it("counts only the selected cells of a table", () => {
+    const doc = parse("| h1 | h2 |\n| --- | --- |\n| a1 | b1 |\n| a2 | b2 |");
+    const cells: number[] = [];
+    doc.descendants((node, pos) => {
+      if (node.type.spec.tableRole === "cell" || node.type.spec.tableRole === "header_cell") cells.push(pos);
+    });
+    // Column one only: h1, a1, a2.
+    const state = EditorState.create({ doc });
+    const selection = CellSelection.create(state.doc, cells[0]!, cells[4]!);
+    expect(countSelection(state.doc, selection)).toEqual({ words: 3, characters: 6 });
   });
 });

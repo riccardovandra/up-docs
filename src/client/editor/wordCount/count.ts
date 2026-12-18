@@ -7,7 +7,7 @@ export interface TextCounts {
  * Scripts written without spaces between words. Each of their characters
  * counts as a word, as Word and Google Docs do.
  */
-const UNSPACED = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}`;
+const UNSPACED = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}`;
 const TOKEN = new RegExp(`[${UNSPACED}]|[^\\s${UNSPACED}]+`, "gu");
 const WORDLIKE = /[\p{L}\p{N}]/u;
 const LINE_BREAKS = /[\n\r\u2028\u2029]/g;
@@ -26,7 +26,7 @@ const graphemeSegmenter = () => {
 /**
  * Words in plain text: runs between whitespace that hold a letter or a digit,
  * so "-", "#" and "—" alone are not words, while "well-known" and "don't" are
- * one each. Han, kana and Thai characters count one word apiece.
+ * one each. Han and kana characters count one word apiece.
  */
 export function countWords(text: string): number {
   let words = 0;
