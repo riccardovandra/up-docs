@@ -1,0 +1,107 @@
+/* Toggle blocks: a triangle beside a title, and a body that opens and closes. */
+
+.toggle-block {
+  position: relative;
+  padding-left: 1.6rem;
+  margin-top: 0.4em;
+}
+
+.toggle-triangle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1lh;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.toggle-triangle:hover {
+  color: var(--text);
+  background: var(--selected);
+}
+
+.toggle-triangle svg {
+  transition: transform 120ms ease;
+}
+
+.toggle-block[data-open="true"] > .toggle-triangle svg {
+  transform: rotate(90deg);
+}
+
+.toggle-content > :first-child {
+  margin-top: 0.25em;
+}
+
+/* An empty title shows what it is. */
+.toggle-summary:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Toggle";
+  float: left;
+  height: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.toggle-block[data-heading] > .toggle-children > .toggle-summary:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Toggle heading";
+}
+
+/* Toggle headings: the title, and the triangle beside it, sized as H1-H3. */
+.toggle-block[data-heading] > :is(.toggle-triangle, .toggle-children > .toggle-summary) {
+  font-family: var(--font-doc-serif);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.toggle-block[data-heading="1"] {
+  margin-top: 1.6em;
+}
+
+.toggle-block[data-heading="1"] > :is(.toggle-triangle, .toggle-children > .toggle-summary) {
+  font-size: 2.1rem;
+  line-height: 1.2;
+}
+
+.toggle-block[data-heading="2"] {
+  margin-top: 1.6em;
+}
+
+.toggle-block[data-heading="2"] > :is(.toggle-triangle, .toggle-children > .toggle-summary) {
+  font-size: 1.75rem;
+  line-height: 1.25;
+}
+
+.toggle-block[data-heading="3"] {
+  margin-top: 1.4em;
+}
+
+.toggle-block[data-heading="3"] > :is(.toggle-triangle, .toggle-children > .toggle-summary) {
+  font-size: 1.35rem;
+  line-height: 1.3;
+}
+
+/* Printing and PDF export show every body, as with folded headings. */
+@media screen {
+  .toggle-block[data-open="false"] > .toggle-children > .toggle-content {
+    display: none;
+  }
+}
+
+@media print {
+  .toggle-triangle {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle-triangle svg {
+    transition: none;
+  }
+}
