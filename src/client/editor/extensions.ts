@@ -13,6 +13,7 @@ import { LinkPaste } from "./linkPaste.ts";
 import { TableBreakout } from "./table/plainTableBreakout.ts";
 import { DocTable, MIN_COLUMN_WIDTH, TableWidths } from "./table/plainTableMarkdown.ts";
 import { TabLinks } from "./tabLinks.ts";
+import { SlashMenu } from "./slashMenu/plugin.ts";
 import { HighlightMark, TextColorMark } from "./textColor.ts";
 import { ToggleExtensions } from "./toggle/index.ts";
 import { VideoDrop, type VideoDropOptions } from "./video/videoDrop.ts";
@@ -48,5 +49,6 @@ export const createEditorExtensions = (
   LinkClick,
   LinkPaste,
   TabLinks,
+  SlashMenu,
   Markdown,
 ];
