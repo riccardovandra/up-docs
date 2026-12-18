@@ -870,3 +870,10 @@
 .home-groups {
   margin: 0 0 16px;
 }
+
+/* A right-click menu, placed where the pointer was. */
+.home-menu.at-point {
+  position: fixed;
+  z-index: 200;
+  right: auto;
+}

@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   closeTab,
   openTabKind,
+  parsePinnedTabs,
   parseTabSets,
+  pinTab,
+  tabInitials,
+  unpinTab,
   retitleTab,
   visitTab,
   type OpenTab,
@@ -98,5 +102,37 @@ describe("parseTabSets", () => {
 
   it("files tabs saved before projects under no project", () => {
     expect(parseTabSets(JSON.stringify([spec, run]))).toEqual({ "": [spec, run] });
+  });
+});
+
+describe("pinned tabs", () => {
+  const plan: OpenTab = { key: "doc:plan", path: "/d/plan", title: "Daily Plan" };
+
+  it("pins a tab out of every project's own tabs", () => {
+    const sets = { a: [spec, plan], b: [plan] };
+    const next = pinTab(sets, [], plan);
+    expect(next.pinned).toEqual([plan]);
+    expect(next.sets).toEqual({ a: [spec], b: [] });
+  });
+
+  it("pins a tab once", () => {
+    const next = pinTab({ a: [] }, [plan], plan);
+    expect(next.pinned).toEqual([plan]);
+  });
+
+  it("keeps an unpinned tab open first in the current project", () => {
+    expect(unpinTab([spec], [plan], plan.key)).toEqual({ tabs: [plan, spec], pinned: [] });
+  });
+
+  it("reads stored pins and drops malformed ones", () => {
+    const raw = JSON.stringify([plan, { key: "doc:x", path: "/d/y", title: "Bad" }, 7]);
+    expect(parsePinnedTabs(raw)).toEqual([plan]);
+    expect(parsePinnedTabs("not json")).toEqual([]);
+  });
+
+  it("badges a pinned tab with up to two initials", () => {
+    expect(tabInitials("Daily Plan")).toBe("DP");
+    expect(tabInitials("roadmap — Q1 2027 draft")).toBe("RQ");
+    expect(tabInitials("")).toBe("?");
   });
 });

@@ -1,7 +1,15 @@
-import { memo, useState } from "react";
+import { memo, useRef, useState, type RefObject } from "react";
 
 import { canEdit, canShare } from "../../shared/access.ts";
 import { DOC_STATUS_LABEL } from "../../shared/protocol.ts";
+import { useEmbedProject } from "../embedContext.ts";
+import {
+  isPinnedTab,
+  openTabsEnabled,
+  pinOpenTab,
+  rememberTab,
+  unpinOpenTab,
+} from "../openTabs.ts";
 import { docPath, navigate } from "../router.ts";
 import { DocIcon, MoreIcon, PeopleIcon, PinIcon, PlusIcon } from "./icons.tsx";
 import { activityLabel, formatDay, previewBlocks, type HomeEntry } from "./homeLogic.ts";
@@ -72,9 +80,15 @@ function DocMenu(props: {
   readonly entry: HomeEntry;
   readonly pinned: boolean;
   readonly actions: DocActions;
+  /** Right-clicking this element opens the same menu. */
+  readonly contextFor: RefObject<HTMLElement | null>;
 }) {
   return (
-    <Menu label={`Actions for ${props.entry.title}`} trigger={<MoreIcon size={16} />}>
+    <Menu
+      label={`Actions for ${props.entry.title}`}
+      trigger={<MoreIcon size={16} />}
+      contextFor={props.contextFor}
+    >
       {(close) => (
         <DocMenuBody
           entry={props.entry}
@@ -102,6 +116,9 @@ function DocMenuBody(props: {
   const { entry, pinned, actions, close } = props;
   const [moving, setMoving] = useState(false);
   const editable = canEdit(entry.role);
+  // Tab actions exist only inside T3 Code, not in a frame locked to one project.
+  const locked = useEmbedProject()?.locked === true;
+  const tabs = openTabsEnabled() && !locked;
 
   const move = (projectId: string | null) => {
     close();
@@ -167,6 +184,16 @@ function DocMenuBody(props: {
           >
             Open
           </MenuItem>
+          {tabs ? (
+            <MenuItem
+              onSelect={() => {
+                close();
+                rememberTab(docPath(entry.id));
+              }}
+            >
+              Open in new tab
+            </MenuItem>
+          ) : null}
           <MenuItem
             onSelect={() => {
               close();
@@ -175,6 +202,7 @@ function DocMenuBody(props: {
           >
             {pinned ? "Unpin" : "Pin"}
           </MenuItem>
+          {tabs ? <PinToTabsItem entry={entry} close={close} /> : null}
           <MenuItem
             onSelect={() => {
               close();
@@ -215,6 +243,23 @@ function DocMenuBody(props: {
   );
 }
 
+/** Pins the doc's tab so it shows in every project, or unpins it. */
+function PinToTabsItem(props: { readonly entry: HomeEntry; readonly close: () => void }) {
+  const key = `doc:${props.entry.id}`;
+  const pinned = isPinnedTab(key);
+  return (
+    <MenuItem
+      onSelect={() => {
+        props.close();
+        if (pinned) unpinOpenTab(key);
+        else pinOpenTab(docPath(props.entry.id), props.entry.title);
+      }}
+    >
+      {pinned ? "Unpin from tabs" : "Pin to tabs"}
+    </MenuItem>
+  );
+}
+
 const PinnedMark = () => (
   <span className="doc-card-mark" aria-label="Pinned">
     <PinIcon size={16} />
@@ -235,8 +280,9 @@ export const DocCard = memo(function DocCard(props: {
 }) {
   const { entry } = props;
   const folders = useOptionalFolders();
+  const card = useRef<HTMLElement>(null);
   return (
-    <article className="doc-card" {...folders?.dragProps("doc", entry.id)}>
+    <article ref={card} className="doc-card" {...folders?.dragProps("doc", entry.id)}>
       <a href={docPath(entry.id)} className="doc-card-link" onClick={open(entry.id)}>
         <Preview entry={entry} />
         <div className="doc-card-footer">
@@ -252,7 +298,12 @@ export const DocCard = memo(function DocCard(props: {
         </div>
       </a>
       <div className="doc-card-menu">
-        <DocMenu entry={entry} pinned={props.pinned} actions={props.actions} />
+        <DocMenu
+          entry={entry}
+          pinned={props.pinned}
+          actions={props.actions}
+          contextFor={card}
+        />
       </div>
     </article>
   );
@@ -268,8 +319,14 @@ export const DocRow = memo(function DocRow(props: {
 }) {
   const { entry } = props;
   const folders = useOptionalFolders();
+  const row = useRef<HTMLTableRowElement>(null);
   return (
-    <tr className="doc-row" onClick={open(entry.id)} {...folders?.dragProps("doc", entry.id)}>
+    <tr
+      ref={row}
+      className="doc-row"
+      onClick={open(entry.id)}
+      {...folders?.dragProps("doc", entry.id)}
+    >
       <td className="doc-row-title">
         <a href={docPath(entry.id)} onClick={open(entry.id)}>
           <DocIcon size={16} />
@@ -293,7 +350,7 @@ export const DocRow = memo(function DocRow(props: {
       <td className="doc-row-muted doc-col-opened">{entry.openedAt ? formatDay(entry.openedAt) : "Never"}</td>
       <td className="doc-row-muted">{formatDay(entry.updatedAt)}</td>
       <td className="doc-row-actions" onClick={(event) => event.stopPropagation()}>
-        <DocMenu entry={entry} pinned={props.pinned} actions={props.actions} />
+        <DocMenu entry={entry} pinned={props.pinned} actions={props.actions} contextFor={row} />
       </td>
     </tr>
   );

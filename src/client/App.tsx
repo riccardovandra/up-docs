@@ -2,11 +2,12 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 import { api } from "./api.ts";
 import { isEmbedded, useNewerEmbedHost } from "./embedBridge.ts";
+import { useEmbedProject } from "./embedContext.ts";
 import { setMe, useMe } from "./me.ts";
 import { LibraryPage } from "./pages/LibraryPage.tsx";
 import { LoginPage } from "./pages/LoginPage.tsx";
 import { OpenTabsStrip } from "./OpenTabsStrip.tsx";
-import { useOpenTabs } from "./openTabs.ts";
+import { openTabsEnabled, useOpenTabs, usePinnedTabs } from "./openTabs.ts";
 import { isLibraryRoute, parseRoute, usePathname } from "./router.ts";
 
 // The editor and its renderers are most of the code; the home page loads without them.
@@ -37,7 +38,14 @@ export function App() {
   const route = parseRoute(usePathname());
   const storedTabs = useOpenTabs();
   const newerHost = useNewerEmbedHost();
-  const openTabs = isEmbedded() ? storedTabs : [];
+  const storedPinned = usePinnedTabs();
+  // A frame locked to one project (not T3 Code) keeps plain tabs: no pins, no palette.
+  const locked = useEmbedProject()?.locked === true;
+  const embedded = isEmbedded() && openTabsEnabled();
+  const openTabs = embedded ? storedTabs : [];
+  const pinnedTabs = embedded && !locked ? storedPinned : [];
+  // In T3 Code the strip always shows, so + is there before the first tab.
+  const showTabs = embedded && (!locked || openTabs.length > 0);
 
   useEffect(() => {
     // The first page's data and code load beside the sign-in check, not after it.
@@ -67,13 +75,13 @@ export function App() {
 
   // No app bar: home carries the account menu, and the doc header links back to home.
   return (
-    <div className={openTabs.length > 0 ? "app has-open-tabs" : "app"}>
+    <div className={showTabs ? "app has-open-tabs" : "app"}>
       {newerHost ? (
         <div className="embed-version-notice" role="status">
           T3 Code is newer than this UP Docs. Some features may not work until UP Docs is updated.
         </div>
       ) : null}
-      {openTabs.length > 0 ? <OpenTabsStrip tabs={openTabs} route={route} /> : null}
+      {showTabs ? <OpenTabsStrip tabs={openTabs} pinned={pinnedTabs} route={route} canOpen={!locked} /> : null}
       {isLibraryRoute(route) ? (
         <LibraryPage
           kind={
