@@ -11,6 +11,7 @@ import {
 import type { DrawioContext } from "./drawio/drawioSupport.ts";
 import type { EmbedLoader } from "./embed/embedSupport.ts";
 import { createEditorExtensions } from "./extensions.ts";
+import { SlashMenuPopup } from "./slashMenu/SlashMenuPopup.tsx";
 
 export const EXTERNAL_CONTENT_META = "docsCloudExternalContent";
 
@@ -190,5 +191,17 @@ function MarkdownEditor(props: TabEditorProps) {
       .run();
   }, [editor, props.revision]);
 
-  return <EditorContent editor={editor} className="tab-editor" />;
+  return (
+    <>
+      <EditorContent editor={editor} className="tab-editor" />
+      {props.editable ? (
+        <SlashMenuPopup
+          editor={editor}
+          uploadImage={props.uploadImage}
+          onUploadError={props.onUploadError}
+          onVideoFile={props.onVideoFile}
+        />
+      ) : null}
+    </>
+  );
 }
