@@ -740,6 +740,7 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
   return (
     <main className="home">
       {titleRow}
+      {showArtifacts && kind === "docs" ? <ClaudeArtifacts compact /> : null}
       <FolderProvider
         projectId={scopeProject?.id ?? null}
         projectName={scopeLabel}
