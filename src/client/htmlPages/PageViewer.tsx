@@ -148,6 +148,14 @@ export function PageViewer(props: { readonly pageId: string }) {
           )}
         </div>
         <div className="doc-header-actions">
+          {version === page.version && <button className="button secondary small" type="button"
+            title="For Pages with an up-memory-v1 checklist. Paste into a t3-page block. Copy again for each new instance."
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(page.id + " memory=" + crypto.randomUUID());
+                setNotice("In a document, type /page, select Interactive Page and paste. Copy a new ID for each checklist. Requires up-memory-v1.");
+              } catch { setNotice("Clipboard unavailable. Allow copying and retry."); }
+            }}>Copy memory ID</button>}
           <label className="page-viewer-version">
             <select aria-label="Version" value={version} onChange={(event) => setVersion(Number(event.target.value))}>
               {page.versions.map((entry) => (

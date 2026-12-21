@@ -1,3 +1,4 @@
+import { mountMemory } from "./Memory.tsx";
 import type { Editor, NodeViewRendererProps } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { NodeView } from "@tiptap/pm/view";
@@ -31,6 +32,8 @@ export class PageBlockView implements NodeView {
   private node: ProseMirrorNode;
   private source: string | null = null;
   private destroyed = false;
+  private dispose: (() => void) | undefined;
+  private generation = 0;
 
   constructor(
     { node, editor, getPos }: NodeViewRendererProps,
@@ -76,6 +79,7 @@ export class PageBlockView implements NodeView {
 
   destroy() {
     this.destroyed = true;
+    this.dispose?.();
     this.editor.off("selectionUpdate", this.syncEditing);
     this.editor.off("focus", this.syncEditing);
     this.editor.off("blur", this.syncEditing);
@@ -84,6 +88,9 @@ export class PageBlockView implements NodeView {
   /** Rebuilds only when the text changes, so a page in use survives other edits. */
   private show(source: string) {
     if (source === this.source) return;
+    this.dispose?.();
+    this.dispose = undefined;
+    const generation = ++this.generation;
     this.source = source;
     const block = parsePageBlock(source);
     this.dom.dataset.state = block ? "linked" : "invalid";
@@ -105,7 +112,25 @@ export class PageBlockView implements NodeView {
     this.render(block, this.message("Loading page…"));
     pagesApi.get(block.pageId).then(
       (page) => {
-        if (this.destroyed || this.source !== source) return;
+        if (this.destroyed || generation !== this.generation) return;
+        if (block.instanceId) {
+          const attrs = this.editor.storage.pageMemory?.context;
+          const version = page.versions.find((v) => v.version === page.version);
+          if (!attrs?.userId || !version) {
+            this.render(block, this.message("Private progress requires a signed-in document."));
+            return;
+          }
+          const host = document.createElement("div");
+          this.render(block, host, page.title);
+          this.dispose = mountMemory(host, {
+            ...attrs,
+            pageId: page.id,
+            instanceId: block.instanceId,
+            version: version.version,
+            sha256: version.sha256,
+          });
+          return;
+        }
         const frame = document.createElement("iframe");
         frame.className = "page-block-frame";
         frame.title = block.caption ?? page.title;
@@ -117,7 +142,7 @@ export class PageBlockView implements NodeView {
         this.render(block, frame, page.title);
       },
       (cause: unknown) => {
-        if (this.destroyed || this.source !== source) return;
+        if (this.destroyed || generation !== this.generation) return;
         this.render(
           block,
           this.message(

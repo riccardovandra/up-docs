@@ -1,3 +1,4 @@
+import { memoryResponse } from "./pageMemory.ts";
 import {
   DOC_STATUSES,
   docGroupArg,
@@ -486,6 +487,12 @@ export async function handleApi(
   }
 
   try {
+    if (path === "/api/page-memory" && method === "POST") {
+      if (principal.kind !== "session" || !request.headers.has("Origin") ||
+          request.headers.get("Content-Type")?.split(";")[0] !== "application/json" ||
+          request.headers.get("X-Page-Memory") !== "1") return error(403, "session_required");
+      return await memoryResponse(request, deps, principal.userId, now);
+    }
     if (path === "/api/me" && method === "GET") {
       return json(await Access.getMe(deps.db, principal.userId, deps.owners));
     }

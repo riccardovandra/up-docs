@@ -1,6 +1,7 @@
 // Pages: uploaded HTML files (interactive prototypes) as library items of
 // their own. Each upload is a new version and older versions stay readable. A
-// doc shows one through a ```t3-page block: the page id, an optional
+// doc shows one through a ```t3-page block: the page id (optionally followed by
+// memory=<UUIDv4> for trusted controls only), an optional
 // `height: <px>` line, then an optional caption. The HTML always runs in a
 // sandboxed frame with an opaque origin, never on the app's own origin
 // (see worker/htmlPages.ts, `pageContentResponse`).
@@ -8,6 +9,7 @@
 import type { DocRole } from "./access.ts";
 import { findFences } from "./table.ts";
 
+export const instancePattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 export const PAGE_LANGUAGE = "t3-page";
 
 /** The largest HTML file a page version may hold. */
@@ -86,6 +88,7 @@ export interface PageListItem extends PageSummary {
 }
 
 export interface PageBlock {
+  readonly instanceId?: string;
   readonly pageId: string;
   /** The frame's height in CSS pixels; null for the default. */
   readonly height: number | null;
@@ -100,7 +103,10 @@ const HEIGHT_LINE = /^height:\s*(\d{1,5})\s*(?:px)?$/;
  */
 export function parsePageBlock(body: string): PageBlock | null {
   const lines = body.split("\n").map((line) => line.trim());
-  const first = lines[0] ?? "";
+  const memory = /^([A-Za-z0-9_-]{1,64}) memory=([a-f0-9-]+)$/.exec(lines[0] ?? "");
+  const first = memory?.[1] ?? lines[0] ?? "";
+  const instanceId = memory?.[2];
+  if (instanceId && !instancePattern.test(instanceId)) return null;
   if (!isPageId(first)) return null;
   let at = 1;
   let height: number | null = null;
@@ -113,7 +119,7 @@ export function parsePageBlock(body: string): PageBlock | null {
   const caption = lines[at] ?? "";
   if (lines.slice(at + 1).some((line) => line !== "")) return null;
   if (caption.length > MAX_PAGE_CAPTION_LENGTH) return null;
-  return { pageId: first, height, caption: caption === "" ? null : caption };
+  return { ...(instanceId ? { instanceId } : {}), pageId: first, height, caption: caption === "" ? null : caption };
 }
 
 /** A block's language, ignoring anything after the first word of the info string. */

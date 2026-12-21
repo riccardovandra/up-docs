@@ -897,6 +897,7 @@ export function DocPage(props: {
                 />
                 <TabEditor
                   key={activeTab.id}
+                  memoryContext={{docId: props.docId, tabId: activeTab.id, userId: me?.user.id ?? ""}}
                   markdown={activeTab.markdown}
                   revision={revision}
                   editable={abilities.edit}

@@ -222,6 +222,15 @@ export const SLASH_ITEMS: ReadonlyArray<SlashItem> = [
     ...action("embed-link"),
   },
   {
+    id: "page",
+    title: "Interactive Page",
+    description: "Paste a Page ID or a private memory ID.",
+    group: "advanced",
+    aliases: ["t3-page", "memory"],
+    icon: "embed",
+    run: ({ editor }) => void chain(editor).setCodeBlock({language:"t3-page"}).run(),
+  },
+  {
     id: "code",
     title: "Code block",
     description: "Capture a code snippet.",
