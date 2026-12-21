@@ -363,6 +363,7 @@ export async function createPage(
   store: ImageStore,
   input: {
     readonly projectId: string | null;
+    readonly artifact?: { account: string; artifactId: string; url: string };
     readonly title: string;
     readonly html: ArrayBuffer;
     readonly note?: string | null | undefined;
@@ -382,6 +383,16 @@ export async function createPage(
       )
       .bind(id, input.projectId, input.title, input.createdBy, input.now, input.now),
     pageOwnerStatement(db, { pageId: id, userId: input.createdBy, now: input.now }),
+    // Claim the source in the same transaction so competing imports cannot orphan a page.
+    ...(input.artifact
+      ? [
+          db
+            .prepare(
+              "INSERT INTO claude_artifacts (account, artifact_id, url, page_id) VALUES (?, ?, ?, ?)",
+            )
+            .bind(input.artifact.account, input.artifact.artifactId, input.artifact.url, id),
+        ]
+      : []),
   ]);
   try {
     await store.put(pageObjectKey(id, 1, sha256), bytes, "text/html; charset=utf-8");
@@ -417,6 +428,7 @@ export async function addPageVersion(
   store: ImageStore,
   input: {
     readonly pageId: string;
+    readonly skipIdentical?: boolean;
     readonly html: ArrayBuffer;
     readonly note?: string | null | undefined;
     /** A new title, set in the same write as the version. */
@@ -428,6 +440,11 @@ export async function addPageVersion(
   const { bytes, sha256 } = await checkPageHtml(input.html);
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const current = await getPage(db, input.pageId);
+    if (input.skipIdentical && (await getVersion(db, current.id, current.version))?.sha256 === sha256) {
+      return input.title && current.title !== input.title
+        ? updatePage(db, { pageId: current.id, title: input.title, now: input.now })
+        : current;
+    }
     const version = current.version + 1;
     const key = pageObjectKey(input.pageId, version, sha256);
     await store.put(key, bytes, "text/html; charset=utf-8");

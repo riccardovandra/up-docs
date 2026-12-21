@@ -13,6 +13,7 @@ export type Route =
   | { readonly name: "sheet"; readonly sheetId: string; readonly tabId: string | null }
   /** The library's Pages view: uploaded HTML prototypes. */
   | { readonly name: "pages" }
+  | { readonly name: "artifacts" }
   /** One page's own view. */
   | { readonly name: "page"; readonly pageId: string }
   /** The library's Designs view: OpenPencil designs. */
@@ -31,6 +32,7 @@ export function parseRoute(pathname: string): Route {
   if (first === "diagrams") {
     return docId ? { name: "diagram", diagramId: docId } : { name: "diagrams" };
   }
+  if (first === "artifacts") return { name: "artifacts" };
   if (first === "pages") return docId ? { name: "page", pageId: docId } : { name: "pages" };
   if (first === "designs") {
     return docId ? { name: "design", designId: docId } : { name: "designs" };
@@ -68,6 +70,7 @@ export const isLibraryRoute = (route: Route) =>
   route.name === "diagrams" ||
   route.name === "sheets" ||
   route.name === "pages" ||
+  route.name === "artifacts" ||
   route.name === "designs";
 
 export function usePathname(): string {

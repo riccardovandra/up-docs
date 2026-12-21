@@ -6,6 +6,12 @@ Collaborative markdown docs for people and agents, on your own Cloudflare accoun
 
 UP Docs can run inside [T3 Code](https://github.com/pingdotgg/t3code)'s Docs panel. `FRAME_ANCESTORS` in `wrangler.jsonc` lists the origins allowed to frame the app. `src/shared/embed.ts` holds the postMessage protocol.
 
+## Claude Artifacts
+
+Admins can open **Claude Artifacts** in the library to import an HTML export or browse pages from multiple accounts. The [local sync script](scripts/sync-artifacts.md) reads owned web pages through Claude Code. Each import creates a private UP Docs Page. Changes appear as new versions at the same link, including wherever you shared or embedded that Page.
+
+The copy runs in the Pages sandbox. Use **Open in Claude** for Claude-specific features. Deleting the original in Claude leaves the copy in UP Docs.
+
 ## Deploy
 
 ### Before you click

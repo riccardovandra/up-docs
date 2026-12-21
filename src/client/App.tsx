@@ -88,6 +88,7 @@ export function App() {
             route.name === "diagrams" ||
             route.name === "sheets" ||
             route.name === "pages" ||
+            route.name === "artifacts" ||
             route.name === "designs"
               ? route.name
               : "docs"

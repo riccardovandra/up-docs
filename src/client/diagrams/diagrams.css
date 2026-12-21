@@ -7,7 +7,13 @@
 
 /* The Docs and Diagrams switch in the library's title row. */
 
+.home-title-row:has(.library-kind) {
+  flex-wrap: wrap;
+}
+
 .library-kind {
+  max-width: 100%;
+  flex-wrap: wrap;
   display: inline-flex;
   flex: none;
   gap: 2px;
@@ -504,10 +510,6 @@
 }
 
 @media (max-width: 640px) {
-  .home-title-row:has(.library-kind) {
-    flex-wrap: wrap;
-  }
-
   .diagram-card-cover {
     height: 8rem;
   }

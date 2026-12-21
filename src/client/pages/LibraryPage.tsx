@@ -80,6 +80,7 @@ import {
   type FolderItem,
 } from "../home/folders/folderState.tsx";
 import { SheetsView } from "../sheets/SheetsView.tsx";
+import { ClaudeArtifacts } from "../htmlPages/ClaudeArtifacts.tsx";
 import { PagesView } from "../htmlPages/PagesView.tsx";
 import { DesignsView } from "../designs/DesignsView.tsx";
 import "../home/home.css";
@@ -120,7 +121,6 @@ const isSort = (value: string | null): value is HomeSort =>
 const ALL_GROUPS = "\u0000all";
 
 export function LibraryPage(props: { readonly kind?: LibraryKind }) {
-  const kind = props.kind ?? "docs";
   const me = useMe();
   const userId = me?.user.id ?? "";
   const admin = isAdmin(userId);
@@ -131,6 +131,8 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
   const localFiles = useLocalFilesAvailable() === true;
   // An app that locks the frame keeps it in its project: no switcher, no other projects.
   const locked = embedProject?.locked === true && embedKey !== null;
+  const showArtifacts = admin && !locked;
+  const kind = props.kind === "artifacts" && !showArtifacts ? "docs" : (props.kind ?? "docs");
   /** The group shown: ALL_GROUPS, a group's name, or null for docs in no group. */
   const [groupPick, setGroupPick] = useState<string | null>(ALL_GROUPS);
 
@@ -395,11 +397,20 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
   const titleRow = (
     <div className="home-title-row">
       <h1 className="home-title">{locked ? (embedProject?.name ?? "UP Docs") : "UP Docs"}</h1>
-      {locked ? null : <ProjectSwitcher scope={scope} projects={projects} onChange={chooseScope} />}
-      <LibraryKindSwitch kind={kind} />
+      {locked || kind === "artifacts" ? null : <ProjectSwitcher scope={scope} projects={projects} onChange={chooseScope} />}
+      <LibraryKindSwitch kind={kind} showArtifacts={showArtifacts} />
       <AccountMenu />
     </div>
   );
+
+  if (kind === "artifacts") {
+    return (
+      <main className="home">
+        {titleRow}
+        <ClaudeArtifacts />
+      </main>
+    );
+  }
 
   const folderKind =
     kind === "docs" ? "doc" : kind === "diagrams" ? "diagram" : kind === "pages" ? "page" : "sheet";

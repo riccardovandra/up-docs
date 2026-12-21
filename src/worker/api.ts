@@ -65,6 +65,7 @@ import { diagramUrl, MAX_DIAGRAM_COMMENT_LENGTH } from "../shared/diagramComment
 import { readDrawioLayout } from "../shared/drawioModel.ts";
 import * as PublicLinks from "./publicLinks.ts";
 import * as Folders from "./folders.ts";
+import { artifactIdFromLink } from "../shared/claudeArtifacts.ts";
 import * as HtmlPages from "./htmlPages.ts";
 import * as Designs from "./designs.ts";
 import {
@@ -1044,6 +1045,74 @@ export async function handleApi(
         deps,
       );
       if (response) return response;
+    }
+
+    if (path === "/api/claude-artifacts") {
+      if (!Access.isAdmin(principal.userId)) return error(403, "forbidden");
+      if (method === "GET") {
+        const { results } = await deps.db
+          .prepare(
+            `SELECT p.id AS pageId, a.account, a.url, p.title, p.updated_at AS updatedAt, p.version
+           FROM claude_artifacts a JOIN pages p ON p.id = a.page_id
+           JOIN page_versions v ON v.page_id = p.id AND v.version = p.version
+           ORDER BY p.updated_at DESC, p.id`,
+          )
+          .all();
+        return json({ artifacts: results });
+      }
+      if (method !== "POST") return error(405, "method_not_allowed");
+      const body = await readJson(request);
+      const account = str(body.account, 64);
+      const artifactId = str(body.artifactId);
+      const title = str(body.title, MAX_PAGE_TITLE_LENGTH);
+      const url = str(body.url, 1024);
+      if (
+        !account ||
+        !/^[a-z0-9_-]+$/.test(account) ||
+        !artifactId ||
+        !title ||
+        !url ||
+        artifactIdFromLink(url) !== artifactId ||
+        typeof body.html !== "string"
+      ) {
+        return error(400, "invalid_artifact");
+      }
+      const input = {
+        title,
+        html: new TextEncoder().encode(body.html).buffer,
+        createdBy: principal.userId,
+        now,
+      };
+      const existing = await deps.db
+        .prepare(
+          `SELECT p.id, p.version, p.title, a.url FROM claude_artifacts a
+         JOIN pages p ON p.id = a.page_id WHERE account = ? AND artifact_id = ?`,
+        )
+        .bind(account, artifactId)
+        .first<{ id: string; version: number; title: string; url: string }>();
+      if (!existing) {
+        const page = await HtmlPages.createPage(deps.db, deps.images, {
+          ...input,
+          projectId: null,
+          artifact: { account, artifactId, url },
+        });
+        return json({ pageId: page.id, changed: true }, 201);
+      }
+      const page = await HtmlPages.addPageVersion(deps.db, deps.images, {
+        ...input,
+        pageId: existing.id,
+        skipIdentical: true,
+      });
+      if (existing.url !== url) {
+        await deps.db
+          .prepare("UPDATE claude_artifacts SET url = ? WHERE page_id = ?")
+          .bind(url, page.id)
+          .run();
+      }
+      return json({
+        pageId: page.id,
+        changed: existing.version !== page.version || existing.title !== title || existing.url !== url,
+      });
     }
 
     if (resource === "pages" && id && sub === "members" && segments.length <= 4) {

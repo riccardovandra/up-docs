@@ -1,0 +1,58 @@
+.artifact-library {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+
+.artifact-library h2 {
+  font-size: 0.95rem;
+  margin: 0.5rem 0.75rem;
+}
+
+.artifact-library button {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.artifact-library .doc-table {
+  align-self: start;
+  margin: 0;
+}
+
+@media (max-width: 960px) {
+  .artifact-library {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .artifact-library button {
+    width: auto;
+  }
+}
+
+.artifact-import {
+  margin-top: 1.5rem;
+}
+.artifact-import summary {
+  cursor: pointer;
+}
+.artifact-import form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+}
+.artifact-import label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  max-width: 100%;
+}
+.artifact-import input {
+  min-width: 0;
+  padding: 0.5rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+}
