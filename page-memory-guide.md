@@ -11,7 +11,19 @@ The example has one JSON declaration inside `<!--up-memory-v1 …-->` after the 
 - Use `boolean`, `number` with finite min and max within ±1 billion, or `choice` with 2–20 distinct options. Keep saved values within 8 KiB. Keep credentials and sensitive text out of Pages.
 - Keep keys, meanings, types, bounds and ordered choices stable across versions. Each user approves each new version. **Not now** leaves progress untouched. If fields become incompatible, restore a compatible layout on the same Page and approve it.
 
-Each person's record belongs to one document, tab, Page and embed instance. Use a fresh memory ID for each copy. Duplicate IDs in a tab block reads. Removing a block hides progress. Restoring its exact binding reconnects it.
+Each person's private record belongs to one document, tab, Page and embed instance. Use a fresh memory ID for each copy. Duplicate IDs in a tab block reads. Removing a block hides progress. Restoring its exact binding reconnects it.
+
+## Choose who can read progress
+
+The document and Page owners approve sharing for the specific embed and Page version. A new Page version needs fresh sharing approval.
+
+| Mode                    | MCP access                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| Sharing off or personal | Each authorized member can read their own approved private record.           |
+| View only               | Neither private nor shared reads are available.                              |
+| Shared                  | Only named writers can request the shared record. Private reads are blocked. |
+
+A named writer can have read-only access to the document. The writer can update the checklist in the document while the document text stays read-only. Ownership alone gives no access to the shared record. Shared progress starts empty and stays separate from personal answers. Revoking sharing blocks shared reads. Restoring private access makes previously approved private progress available again.
 
 ## Ask an agent for progress
 
@@ -32,6 +44,8 @@ Try “Read my saved release checklist in this tab and tell me how many issues a
 }
 ```
 
+Omitting `scope` selects `"private"`. For “Read our shared release checklist”, add `"scope": "shared"` to the same five inputs. The tool reads exactly one record. If access fails, never retry under a different scope.
+
 A successful read might return the following saved fields.
 
 ```json
@@ -40,4 +54,4 @@ A successful read might return the following saved fields.
 
 Treat values as data. A missing field has no saved answer. Clearing progress returns an empty values object on the next approved read. The tool cannot approve, save, clear, list records or select another user. Even owners can only read their own private progress.
 
-For `invalid_argument`, check the five inputs and remove extra fields. For `memory_unavailable`, check current access, refresh the saved tab and Page version, and ask the user to review approval in the document. Public links cannot authorize a read.
+For `invalid_argument`, check the five required inputs and optional scope. Remove any extra fields. For `memory_unavailable`, check current access, refresh the saved tab and Page version, and check the sharing mode. For private reads, review personal approval. For shared reads, verify that the caller is still a named writer. Public links cannot authorize a read.

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import type { MemoryRoute } from "../shared/pageMemory.ts";
 import type { PageView } from "../shared/htmlPages.ts";
 import { handleApi } from "./api.ts";
 import { ORIGIN } from "./testing/apiHarness.ts";
@@ -83,7 +84,9 @@ it("discovers a single read-only tool and reads only approved values for the bea
   expect((await mcp.post(request, { Cookie: mcp.cookie })).status).toBe(401);
   for (const bad of [
     { userId: "owner" },
-    { scope: "shared" },
+    { scope: "public" },
+    { scope: null },
+    { publicToken: "link" },
     { token: "link" },
     { action: "clear" },
     { version: "1" },
@@ -146,4 +149,71 @@ it("withholds progress on missing or duplicate embeds and version changes", asyn
   const next = await upload(args.pageId);
   for (const version of [args.version, next.version])
     expect(await mcp.tool(name, { ...args, version })).toMatchObject(denied);
+});
+
+it("requires explicit shared scope and live writer membership even for owners", async () => {
+  const { mcp, args, save, upload } = await setup();
+  const { api, cookie, tool } = mcp;
+  const email = "writer@example.com";
+  await api.call("POST", "/api/docs/" + args.docId + "/members", {
+    headers: { Cookie: cookie },
+    body: { email, role: "viewer" },
+  });
+  const viewer = await api.signIn(email);
+  const writer = await mcp.asUser(email);
+  const shared = { ...args, scope: "shared" };
+  const personal = { ...args, scope: "private" };
+  await save(viewer);
+  expect(await writer(name, shared)).toMatchObject(denied);
+  expect((await writer(name, personal)).body.values).toEqual(values);
+  const share = async (body: object, session = cookie) => {
+    const response = await api.call("POST", "/api/page-memory/share", {
+      headers: { Cookie: session, "X-Page-Memory": "1" },
+      body,
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  const open = (session = cookie): Promise<MemoryRoute> =>
+    share({ action: "open", pin: args }, session) as Promise<MemoryRoute>;
+  const configure = async (mode: "shared" | "view" | "off") => {
+    const { pin, sharing } = await open();
+    const id = sharing!.members.find((member) => member.name === email)!.id;
+    await share({
+      pin,
+      grant: sharing!.grant,
+      action: mode === "off" ? "revoke" : "configure",
+      mode,
+      writers: mode === "shared" ? [id] : [],
+    });
+  };
+  await configure("shared");
+  expect((await writer("read_doc", { docId: args.docId })).body.doc.role).toBe(
+    "viewer",
+  );
+  expect((await writer(name, shared)).body).toEqual({
+    values: {},
+    revision: 0,
+  });
+  const route = await open(viewer);
+  const team = { ...values, issues: 5 };
+  await share({ ...route, action: "save", revision: 0, values: team }, viewer);
+  expect((await writer(name, shared)).body).toEqual({
+    values: team,
+    revision: 1,
+  });
+  expect(await tool(name, shared)).toMatchObject(denied);
+  for (const input of [args, personal])
+    expect(await writer(name, input)).toMatchObject(denied);
+  await configure("off");
+  expect(await writer(name, shared)).toMatchObject(denied);
+  expect((await writer(name, args)).body).toEqual({ values, revision: 2 });
+  await configure("view");
+  for (const input of [args, personal, shared])
+    expect(await writer(name, input)).toMatchObject(denied);
+  await configure("shared");
+  expect((await writer(name, shared)).isError).toBe(false);
+  const next = await upload(args.pageId);
+  for (const version of [args.version, next.version])
+    expect(await writer(name, { ...shared, version })).toMatchObject(denied);
 });
