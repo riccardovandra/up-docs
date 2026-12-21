@@ -83,6 +83,7 @@ export function PublicDocView(props: { readonly token: string; readonly doc: Pub
                 </div>
                 <TabEditor
                   key={activeTab.id}
+                  memoryContext={{ docId: doc.docId, tabId: activeTab.id, userId: "" }}
                   markdown={activeTab.markdown}
                   revision={activeTab.version}
                   editable={false}

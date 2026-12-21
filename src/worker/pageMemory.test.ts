@@ -1,3 +1,6 @@
+import { readSharedMemory } from "./sharedPageMemory.ts";
+import { createPublicLink, deletePublicLink } from "./publicLinks.ts";
+
 import { describe, it, expect } from "vitest";
 import { createApiToken } from "./auth.ts";
 import { handleApi } from "./api.ts";
@@ -240,5 +243,228 @@ describe("private Page memory", () => {
       .bind(other.instanceId)
       .run();
     expect((await send({ ...save, revision: 31 })).status).toBe(429);
+  });
+});
+
+async function sharingSetup() {
+  const base = await setup();
+  const { api, admin, pin } = base;
+  const target = { kind: "doc" as const, id: pin.docId };
+  const { token } = await createPublicLink(api.db, {
+    target,
+    userId: "owner",
+    now: api.clock.now,
+    publicOrigin: ORIGIN,
+  });
+  const email = "viewer@example.com";
+  await api.call("POST", "/api/docs/" + pin.docId + "/members", {
+    headers: { Cookie: admin },
+    body: { email, role: "viewer" },
+  });
+  const viewer = await api.signIn(email);
+  const call = async (body: object, cookie = admin, link = "") => {
+    const r = await api.call("POST", "/api/page-memory/share", {
+      body,
+      headers: { Cookie: cookie, "X-Page-Memory": "1", "X-Page-Link": link },
+    });
+    return { status: r.status, data: (await r.json()) as any };
+  };
+  const open = async (cookie = admin, link = "") =>
+    (await call({ action: "open", pin }, cookie, link)).data;
+  const configure = async (mode: string, writers: string[] = []) => {
+    const { sharing } = await open();
+    expect(
+      (await call({ action: "configure", mode, writers, pin, grant: sharing.grant })).status,
+    ).toBe(200);
+  };
+  const members = await api.db
+    .prepare("SELECT id,user_id FROM doc_members WHERE doc_id=?")
+    .bind(pin.docId)
+    .all<{ id: string; user_id: string }>();
+  const ids = members.results.map((m) => m.id);
+  const other = members.results.find((m) => m.user_id !== "owner")!;
+  return { ...base, open, call, configure, viewer, token, target, ids, other };
+}
+
+describe("Page sharing", () => {
+  it("requires both live owners to approve the exact proposal and version", async () => {
+    const { api, viewer, open, call, configure, token, pin, other, upload } = await sharingSetup();
+    expect((await open("", token)).error).toBe("access");
+    await api.db
+      .prepare("UPDATE page_members SET role='editor' WHERE page_id=?")
+      .bind(pin.pageId)
+      .run();
+    await api.db
+      .prepare(
+        "INSERT INTO page_members(id,page_id,user_id,role,created_at) VALUES('pageowner',?,?,'owner',0)",
+      )
+      .bind(pin.pageId, other.user_id)
+      .run();
+    await configure("view");
+    expect((await open("", token)).error).toBe("access");
+    const pending = await open(viewer);
+    const endorse = { pin: pending.pin, action: "endorse", grant: pending.sharing.grant };
+    expect(
+      (await call({ ...endorse, action: "configure", mode: "view", writers: [] }, viewer)).status,
+    ).toBe(403);
+    expect((await call({ ...endorse, pin })).status).toBe(403);
+    await configure("personal");
+    expect((await call(endorse, viewer)).status).toBe(403);
+    expect(
+      (await call({ ...endorse, grant: (await open(viewer)).sharing.grant }, viewer)).status,
+    ).toBe(200);
+    expect((await open("", token)).scope).toBe("temporary");
+    await api.db.prepare("UPDATE page_members SET role='editor' WHERE id='pageowner'").run();
+    expect((await open("", token)).error).toBe("access");
+    await api.db.prepare("UPDATE page_members SET role='owner' WHERE id='pageowner'").run();
+    await upload(pin.pageId, html() + " ");
+    expect((await open("", token)).error).toBe("access");
+  });
+  it("locks view-only on links and member docs and never returns private progress", async () => {
+    const { send, approve, save, configure, open, call, token, viewer, admin } =
+      await sharingSetup();
+    await send(approve);
+    await send(save);
+    await configure("view");
+    for (const [cookie, link] of [
+      [admin, ""],
+      [viewer, ""],
+      ["", token],
+      [admin, token],
+    ] as const) {
+      const route = await open(cookie, link);
+      expect(route.scope).toBe("view");
+      if (link || cookie === viewer) expect(route.sharing).toBeUndefined();
+      expect((await call({ ...route, action: "read" }, cookie, link)).data.values).toEqual({});
+      expect(
+        (
+          await call(
+            { ...route, action: "save", revision: 0, values: { done: true } },
+            cookie,
+            link,
+          )
+        ).status,
+      ).toBe(403);
+    }
+    expect((await send({ ...save, revision: 2 })).status).toBe(403);
+  });
+  it("keeps guests temporary, saves for a signed-in nonmember and denies a revoked open link", async () => {
+    const { api, open, call, token, viewer, other, configure, target, send, approve, save } =
+      await sharingSetup();
+    await send(approve);
+    await send(save);
+    await configure("personal");
+    await api.db.prepare("DELETE FROM doc_members WHERE id=?").bind(other.id).run();
+    const guest = await open("", token);
+    expect(guest.scope).toBe("temporary");
+    expect((await call({ ...guest, action: "read" }, "", token)).data.values).toEqual({});
+    expect((await call({ ...guest, action: "approve", revision: 0 }, "", token)).status).toBe(403);
+    const route = await open(viewer, token);
+    expect(route.scope).toBe("personal");
+    expect(
+      (await call({ ...route, action: "approve", revision: 0 }, viewer, token)).data.values,
+    ).toEqual({});
+    const write = { ...route, action: "save", revision: 1, values: { done: false } };
+    expect((await call(write, viewer, token)).status).toBe(200);
+    expect((await call({ ...route, action: "read" }, viewer, token)).data.values).toEqual(
+      write.values,
+    );
+    expect((await call({ ...route, action: "read", pin: approve.pin }, viewer, token)).status).toBe(
+      403,
+    );
+    expect((await send({ action: "read", pin: approve.pin })).data.values).toEqual(save.values);
+    await deletePublicLink(api.db, target);
+    expect((await call({ ...write, revision: 2 }, viewer, token)).status).toBe(403);
+    expect((await call({ ...route, action: "read" }, viewer, token)).status).toBe(403);
+  });
+  it("rejects foreign links, forged approvals and over-quota shared writes", async () => {
+    const { api, call, open, configure, ids, admin, token, pin, create } = await sharingSetup();
+    await configure("shared", ids);
+    const route = await open(admin, token);
+    const another = await create();
+    const wrong = await createPublicLink(api.db, {
+      target: { kind: "doc", id: another.doc.id },
+      userId: "owner",
+      now: api.clock.now,
+      publicOrigin: ORIGIN,
+    });
+    expect((await call({ ...route, action: "read" }, admin, wrong.token)).status).toBe(403);
+    expect((await call({ ...route, action: "revoke" }, admin, token)).status).toBe(403);
+    expect((await call({ ...route, action: "approve", revision: 0 }, admin, token)).status).toBe(
+      403,
+    );
+    const save = { ...route, action: "save", revision: 0, values: { done: true } };
+    expect((await call({ ...save, values: { done: 1 } }, admin, token)).status).toBe(422);
+    expect((await call(save, admin, token)).status).toBe(200);
+    await api.db
+      .prepare("UPDATE page_shared_rate SET writes=180 WHERE user_id=?")
+      .bind(pin.userId)
+      .run();
+    expect((await call({ ...save, revision: 1 }, admin, token)).status).toBe(429);
+    api.clock.now += 60000;
+    expect(
+      (await call({ ...route, action: "clear", revision: 1 }, admin, token)).data.values,
+    ).toEqual({});
+  });
+  it("serializes named writers, preserves viewer permissions and isolates both records", async () => {
+    const {
+      api,
+      open,
+      call,
+      configure,
+      viewer,
+      admin,
+      ids,
+      other,
+      token,
+      send,
+      approve,
+      save,
+      pin,
+      write,
+    } = await sharingSetup();
+    await send(approve);
+    await send(save);
+    await configure("shared", ids);
+    const a = await open(admin, token),
+      b = await open(viewer);
+    expect(a.scope).toBe("shared");
+    expect(b.scope).toBe("shared");
+    expect((await readSharedMemory(api.deps, "owner", pin)).values).toEqual({});
+    expect(
+      (
+        await api.call("PATCH", "/api/tabs/" + pin.tabId, {
+          headers: { Cookie: viewer },
+          body: { baseVersion: 1, markdown: "changed" },
+        })
+      ).status,
+    ).toBe(403);
+    const results = await Promise.all([
+      call({ ...a, action: "save", revision: 0, values: { count: 1 } }, admin, token),
+      call({ ...b, action: "save", revision: 0, values: { count: 2 } }, viewer),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const saved = await readSharedMemory(api.deps, other.user_id, b.pin);
+    expect(saved.revision).toBe(1);
+    expect((await open("", token)).scope).toBe("view");
+    await configure("shared", [other.id]);
+    await expect(readSharedMemory(api.deps, "owner", pin)).rejects.toThrow();
+    expect((await call({ ...a, action: "read" }, admin, token)).status).toBe(403);
+    expect(await readSharedMemory(api.deps, other.user_id, b.pin)).toEqual(saved);
+    const current = await open(viewer, token);
+    await api.db.prepare("DELETE FROM doc_members WHERE id=?").bind(other.id).run();
+    expect((await call({ ...current, action: "clear", revision: 1 }, viewer, token)).status).toBe(
+      403,
+    );
+    const owner = await open();
+    expect((await call({ action: "revoke", pin, grant: owner.sharing.grant })).status).toBe(200);
+    expect((await send({ action: "read", pin })).data.values).toEqual(save.values);
+    await configure(
+      "shared",
+      ids.filter((id) => id !== other.id),
+    );
+    const before = await open(admin, token);
+    await write("");
+    expect((await call({ ...before, action: "read" }, admin, token)).status).toBe(409);
   });
 });
