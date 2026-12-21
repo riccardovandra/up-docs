@@ -20,7 +20,7 @@ import "../../htmlPages/pages.css";
  * A ```t3-page block: an uploaded HTML page from the library, shown in a
  * sandboxed frame at its current version. "Edit" (or the caret entering the
  * block) shows the source, which also stays visible while it is not a page id.
- * A public link never shows a page: only a link to it.
+ * Public links can show approved declarative controls only.
  */
 export class PageBlockView implements NodeView {
   readonly dom = document.createElement("div");
@@ -105,6 +105,22 @@ export class PageBlockView implements NodeView {
       );
       return;
     }
+    const context = this.editor.storage.pageMemory?.context;
+    if (block.instanceId && context) {
+      const host = document.createElement("div");
+      this.render(block, host);
+      this.dispose = mountMemory(
+        host,
+        {
+          docId: context.docId,
+          tabId: context.tabId,
+          pageId: block.pageId,
+          instanceId: block.instanceId,
+        },
+        publicShare()?.token,
+      );
+      return;
+    }
     if (publicShare()) {
       this.render(block, this.message("An interactive page. Sign in to UP Docs to open it."));
       return;
@@ -114,21 +130,7 @@ export class PageBlockView implements NodeView {
       (page) => {
         if (this.destroyed || generation !== this.generation) return;
         if (block.instanceId) {
-          const attrs = this.editor.storage.pageMemory?.context;
-          const version = page.versions.find((v) => v.version === page.version);
-          if (!attrs?.userId || !version) {
-            this.render(block, this.message("Private progress requires a signed-in document."));
-            return;
-          }
-          const host = document.createElement("div");
-          this.render(block, host, page.title);
-          this.dispose = mountMemory(host, {
-            ...attrs,
-            pageId: page.id,
-            instanceId: block.instanceId,
-            version: version.version,
-            sha256: version.sha256,
-          });
+          this.render(block, this.message("Private progress requires a signed-in document."));
           return;
         }
         const frame = document.createElement("iframe");
@@ -181,7 +183,8 @@ export class PageBlockView implements NodeView {
     edit.addEventListener("mousedown", (event) => event.preventDefault());
     edit.addEventListener("click", () => {
       const pos = this.getPos();
-      if (this.editor.isEditable && typeof pos === "number") this.openSource(this.editor, pos, this.node);
+      if (this.editor.isEditable && typeof pos === "number")
+        this.openSource(this.editor, pos, this.node);
     });
     actions.append(edit);
     bar.append(name, actions);

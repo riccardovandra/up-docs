@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import type { Pin, Snapshot, Values } from "../../../shared/pageMemory.ts";
+import { Controls, requestMemory, useRoute } from "./Sharing.tsx";
+import type { Binding, MemoryRoute, Snapshot, Values } from "../../../shared/pageMemory.ts";
 
 const styles = `
 :host{display:block;color:#182f33;background:#f7faf9;font:15px/1.5 system-ui;user-select:none}
@@ -12,7 +13,7 @@ section{border:1px solid #dfe6e5;background:white;padding:16px;border-radius:12p
 label,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 label{padding:10px 0;overflow-wrap:anywhere}label+label{border-top:1px solid #edf2f2}
 input,select,button{font:inherit;accent-color:var(--ink);max-width:100%;box-sizing:border-box}
-input[type=checkbox]{width:19px;height:19px}label:has(:checked[type=checkbox]){text-decoration:line-through;color:#527168}
+input[type=checkbox]{width:19px;height:19px}section label:has(:checked[type=checkbox]){text-decoration:line-through;color:#527168}
 input[type=number],select{margin-left:auto;border:1px solid #aebfbd;border-radius:6px;padding:5px;width:10em}
 button{border:none;cursor:pointer;background:var(--wash);color:var(--ink);font-weight:600;padding:7px 12px;border-radius:7px}
 button:first-of-type{background:var(--ink);color:white}button:disabled{opacity:.55}
@@ -32,7 +33,31 @@ const messages: Record<string, string> = {
   invalid_values: "Check the values and the 8 KiB limit.",
 };
 
-function Checklist({ pin, signal }: { pin: Pin; signal: AbortSignal }) {
+type Props = { signal: AbortSignal; token?: string | undefined };
+function Memory({ binding, signal, token }: Props & { binding: Binding }) {
+  const route = useRoute(binding, signal, token);
+  if (!route)
+    return (
+      <p>
+        {route === null
+          ? "Interactive Page unavailable. Check access or reload after saving the document."
+          : "Loading page…"}
+      </p>
+    );
+  return (
+    <Checklist
+      key={JSON.stringify([route.pin, route.scope, route.grant])}
+      route={route}
+      signal={signal}
+      token={token}
+    />
+  );
+}
+function Checklist({ route, signal, token }: Props & { route: MemoryRoute }) {
+  const { pin, scope, grant, sharing } = route;
+  const temporary = scope === "temporary",
+    view = scope === "view",
+    shared = scope === "shared";
   const [state, setState] = useState<Snapshot>();
   const [draft, setDraft] = useState<Values>({});
   const [busy, setBusy] = useState<Action | null>(null);
@@ -64,20 +89,18 @@ function Checklist({ pin, signal }: { pin: Pin; signal: AbortSignal }) {
     setBusy(action);
     setFailed(undefined);
     try {
-      const res = await fetch("/api/page-memory", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Page-Memory": "1" },
-        credentials: "same-origin",
-        mode: "same-origin",
-        redirect: "error",
-        signal,
-        body: JSON.stringify({
+      const res = await requestMemory(
+        {
           pin,
           action,
+          ...(grant ? { grant, scope } : {}),
           revision: action === "read" ? undefined : state?.revision,
           values: action === "save" ? draft : undefined,
-        }),
-      });
+        },
+        signal,
+        token,
+        scope === "private",
+      );
       if (signal.aborted) return;
       if (!res.ok) {
         if ([400, 401, 403, 404].includes(res.status)) {
@@ -118,7 +141,7 @@ function Checklist({ pin, signal }: { pin: Pin; signal: AbortSignal }) {
     if (v === undefined) delete next[key];
     else next[key] = v;
     setDraft(next);
-    setDirty(true);
+    setDirty(!temporary);
     setFailed(undefined);
   }
   const checks =
@@ -130,8 +153,16 @@ function Checklist({ pin, signal }: { pin: Pin; signal: AbortSignal }) {
       <style>{styles}</style>
       <article className={state?.layout.theme}>
         <small>
-          Private progress · v{pin.version} · {pin.sha256.slice(0, 12)}
+          {temporary
+            ? "Temporary · Sign in and reload to save"
+            : view
+              ? "View only"
+              : shared
+                ? "Shared progress"
+                : "Private progress"}{" "}
+          · v{pin.version} · {pin.sha256.slice(0, 12)}
         </small>
+        {sharing && <Controls key={sharing.grant} sharing={sharing} pin={pin} signal={signal} />}
         {state && (
           <>
             <h2>{state.layout.title}</h2>
@@ -149,6 +180,7 @@ function Checklist({ pin, signal }: { pin: Pin; signal: AbortSignal }) {
                 {s.fields.map((f) => {
                   const value = draft[f.key];
                   const disabled =
+                    view ||
                     !approved ||
                     (!!failed && failed.code === "conflict") ||
                     (!!busy && busy !== "save");
@@ -219,7 +251,13 @@ function Checklist({ pin, signal }: { pin: Pin; signal: AbortSignal }) {
                     : dirty
                       ? "Unsaved changes"
                       : approved
-                        ? "Saved privately"
+                        ? temporary
+                          ? "Changes disappear on reload"
+                          : view
+                            ? ""
+                            : shared
+                              ? "Saved for named writers"
+                              : "Saved privately"
                         : ""}
           </span>
           {failed ? (
@@ -239,11 +277,19 @@ function Checklist({ pin, signal }: { pin: Pin; signal: AbortSignal }) {
               )}
             </>
           ) : (
-            approved && (
+            approved &&
+            !view &&
+            !temporary && (
               <button
                 disabled={!!busy}
                 onClick={() => {
-                  if (confirm("Clear your private progress for this checklist?")) {
+                  if (
+                    confirm(
+                      shared
+                        ? "Clear shared progress for everyone?"
+                        : "Clear your private progress for this checklist?",
+                    )
+                  ) {
                     void send("clear");
                   }
                 }}
@@ -260,10 +306,10 @@ function Checklist({ pin, signal }: { pin: Pin; signal: AbortSignal }) {
 
 // A closed tree keeps the controls out of editor serialization. No script, HTML,
 // style, URL or message from the uploaded file participates in this view.
-export function mountMemory(host: HTMLElement, pin: Pin): () => void {
+export function mountMemory(host: HTMLElement, binding: Binding, token?: string): () => void {
   const controller = new AbortController();
   const root = createRoot(host.attachShadow({ mode: "closed" }));
-  root.render(<Checklist pin={pin} signal={controller.signal} />);
+  root.render(<Memory binding={binding} token={token} signal={controller.signal} />);
   return () => {
     controller.abort();
     queueMicrotask(() => root.unmount());
