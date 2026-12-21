@@ -120,7 +120,7 @@ export const DocHeader = memo(function DocHeader(props: {
                       onSelect={() => setChoosingProject(true)}
                     />
                   ) : null}
-                  <MenuItem label="Copy link" onSelect={props.onCopyLink} />
+                  <MenuItem label="Copy private link" onSelect={props.onCopyLink} />
                   {abilities.manageDoc ? (
                     <>
                       <MenuSeparator />
@@ -179,8 +179,8 @@ export const DocHeader = memo(function DocHeader(props: {
         <button
           type="button"
           className="copy-link-button"
-          aria-label="Copy link"
-          title="Copy link"
+          aria-label="Copy private link"
+          title="Copy private link"
           onClick={props.onCopyLink}
         >
           <LinkIcon />

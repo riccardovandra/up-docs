@@ -115,8 +115,6 @@ export function ShareExportTab(props: {
   readonly title?: string;
   /** Switches the panel to its Share segment. */
   readonly onInvite?: () => void;
-  readonly onCopyLink?: () => void;
-  readonly copied?: boolean;
 }) {
   const { docId, tabId, flush } = props;
   const inT3Code = useSyncExternalStore(subscribeEmbedParent, hasEmbedParent);
@@ -235,18 +233,12 @@ export function ShareExportTab(props: {
             Share the link instead of a file and they will always have the latest changes.
           </p>
           <div className="share-export-card-actions">
-            {props.onCopyLink ? (
-              <button type="button" className="button secondary small" onClick={props.onCopyLink}>
-                {props.copied ? "Copied" : "Copy link"}
-              </button>
-            ) : null}
             {props.onInvite ? (
               <button type="button" className="button secondary small" onClick={props.onInvite}>
                 Invite people
               </button>
             ) : null}
           </div>
-          <p className="muted share-export-card-foot">Only people with access can open this link</p>
         </div>
       </section>
 

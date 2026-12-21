@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 
 import type { PublicLink } from "../../shared/publicLinks.ts";
 import { api, ApiError, type ShareTarget } from "../api.ts";
-import { copyText } from "../copyText.ts";
 
 const failure = (cause: unknown) =>
   cause instanceof ApiError && cause.body.error === "session_required"
@@ -10,77 +9,88 @@ const failure = (cause: unknown) =>
     : "That did not work. Try again.";
 
 /** What a visitor sees, and what stays private, per kind of item. */
-const WORDS: Readonly<Record<ShareTarget["kind"], { readonly noun: string; readonly sees: string }>> =
-  {
-    doc: {
-      noun: "doc",
-      sees: "can read every tab of this doc, without signing in. Comments and people stay private.",
-    },
-    diagram: {
-      noun: "diagram",
-      sees: "can view every page of this diagram as a picture, without signing in. Its source, comments and people stay private.",
-    },
-    sheet: {
-      noun: "sheet",
-      sees: "can read every tab of this sheet, without signing in. People stay private.",
-    },
-    page: {
-      noun: "page",
-      sees: "can open the latest version of this page, without signing in. Earlier versions and people stay private.",
-    },
-  };
+const WORDS: Readonly<Record<ShareTarget["kind"], { readonly noun: string; readonly sees: string }>> = {
+  doc: {
+    noun: "doc",
+    sees: "can read every tab of this doc, without signing in. Comments and people stay private.",
+  },
+  diagram: {
+    noun: "diagram",
+    sees: "can view every page of this diagram as a picture, without signing in. Its source, comments and people stay private.",
+  },
+  sheet: {
+    noun: "sheet",
+    sees: "can read every tab of this sheet, without signing in. People stay private.",
+  },
+  page: {
+    noun: "page",
+    sees: "can open the latest version of this page, without signing in. Earlier versions and people stay private.",
+  },
+};
 
-/**
- * "Anyone with the link" for an item's owner, the same for every kind: turn a
- * read-only public link on or off, copy it, or replace it so the old one
- * stops working.
- */
-export function PublicLinkSection(props: { readonly target: ShareTarget }) {
-  const { kind, id } = props.target;
-  const words = WORDS[kind];
+/** Kept mounted across Share and Export so both copy the same URL. */
+export function usePublicLink({ kind, id }: ShareTarget, owner: boolean) {
   const [link, setLink] = useState<PublicLink | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setLink(undefined);
+    setError(null);
+    if (!owner) return;
     let live = true;
     api.publicLink({ kind, id }).then(
       (result) => live && setLink(result.link),
       (cause: unknown) => {
         if (!live) return;
-        setLink(null);
+
         setError(failure(cause));
       },
     );
     return () => {
       live = false;
     };
-  }, [kind, id]);
+  }, [kind, id, owner, attempt]);
 
   const run = async (call: () => Promise<{ link: PublicLink | null }>) => {
     if (busy) return;
     setBusy(true);
     setError(null);
-    setCopied(false);
+
     try {
       setLink((await call()).link);
     } catch (cause) {
+      setLink(undefined);
       setError(failure(cause));
     } finally {
       setBusy(false);
     }
   };
 
-  const copy = async () => {
-    if (link) setCopied(await copyText(link.url));
+  return {
+    link: owner ? link : null,
+    busy,
+    error,
+    run,
+    retry: () => setAttempt((value) => value + 1),
   };
+}
 
+export function PublicLinkSection(props: {
+  readonly target: ShareTarget;
+  readonly state: ReturnType<typeof usePublicLink>;
+}) {
+  const { kind, id } = props.target;
+  const words = WORDS[kind];
+  const { link, busy, error, run } = props.state;
   return (
     <section className="share-public">
       <h3 className="share-section-label">Anyone with the link</h3>
       {link === undefined ? (
-        <p className="muted share-status">Loading…</p>
+        error ? null : (
+          <p className="muted share-status">Checking access…</p>
+        )
       ) : link === null ? (
         <div className="share-public-row">
           <span className="muted">Off. Only people with access can open this {words.noun}.</span>
@@ -95,14 +105,9 @@ export function PublicLinkSection(props: { readonly target: ShareTarget }) {
         </div>
       ) : (
         <>
-          <p className="share-public-warning">
-            Anyone with this link {words.sees}
-          </p>
+          <p className="share-public-warning">Anyone with this link {words.sees}</p>
           <p className="share-email-link share-public-url">{link.url}</p>
           <div className="share-public-actions">
-            <button type="button" className="button small" onClick={() => void copy()}>
-              {copied ? "Copied" : "Copy public link"}
-            </button>
             <button
               type="button"
               className="button secondary small"

@@ -14,11 +14,13 @@ import { useMe } from "../me.ts";
 import { forgetTab, leaveDoc } from "../openTabs.ts";
 import { docPath, navigate } from "../router.ts";
 import { MemberRow } from "./MemberRow.tsx";
-import { PublicLinkSection } from "./PublicLinkSection.tsx";
+import { copyText } from "../copyText.ts";
+import { PublicLinkSection, usePublicLink } from "./PublicLinkSection.tsx";
 import { SHEETS_PATH, sheetPath } from "../sheets/sheetsApi.ts";
 import { RoleMenu } from "./RoleMenu.tsx";
 import { ShareExportTab } from "./ShareExportTab.tsx";
 import {
+  shareDestination,
   completeEmail,
   inviteRoles,
   memberControls,
@@ -48,13 +50,6 @@ const targetUrl = (target: ShareTarget) =>
             ? sheetPath(target.id)
             : diagramPath(target.id)
       }`;
-
-const NOUNS: Readonly<Record<ShareTarget["kind"], string>> = {
-  doc: "doc",
-  diagram: "diagram",
-  page: "page",
-  sheet: "sheet",
-};
 
 const errorCode = (cause: unknown) => (cause instanceof ApiError ? cause.body.error : undefined);
 
@@ -97,10 +92,17 @@ export function ShareDialog(props: {
   const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rowError, setRowError] = useState<{ memberId: string; text: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [feedback, setFeedback] = useState<{url: string; ok: boolean} | null>(null);
 
   // The caller's own row is the truth once loaded: they may have just changed it.
   const callerRole = members?.find((member) => member.user?.id === meId)?.role ?? props.role;
+  const publicState = usePublicLink(target, callerRole === "owner");
+  const destination = shareDestination(targetUrl(target), publicState.link, publicState.busy);
+  useEffect(() => {
+    if (!feedback?.ok) return;
+    const timeout = window.setTimeout(() => setFeedback(null), 2500);
+    return () => window.clearTimeout(timeout);
+  }, [feedback]);
   const roles = inviteRoles(callerRole);
   const canInvite = roles.length > 0;
 
@@ -231,12 +233,9 @@ export function ShareDialog(props: {
   };
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(targetUrl(target));
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
+    if (!destination) return;
+    const {url} = destination;
+    setFeedback({url, ok: await copyText(url)});
   };
 
   const onPanelKeyDown = (event: KeyboardEvent) => {
@@ -345,8 +344,6 @@ export function ShareDialog(props: {
           flush={props.flush}
           title={props.title}
           onInvite={() => switchView("share")}
-          onCopyLink={() => void copyLink()}
-          copied={copied}
         />
       ) : (
         <>
@@ -426,14 +423,8 @@ export function ShareDialog(props: {
                   {emailNotices.map((notice) => (
                     <p key={notice}>{notice}</p>
                   ))}
+                  <p>Private link for invited people only. Sign-in required.</p>
                   <p className="share-email-link">{targetUrl(target)}</p>
-                  <button
-                    type="button"
-                    className="button secondary small"
-                    onClick={() => void copyLink()}
-                  >
-                    {copied ? "Copied" : `Copy ${NOUNS[kind]} link`}
-                  </button>
                 </div>
               ) : null}
             </div>
@@ -462,19 +453,30 @@ export function ShareDialog(props: {
               ))}
             </ul>
           )}
-          {callerRole === "owner" ? <PublicLinkSection target={target} /> : null}
+          {callerRole === "owner" ? <PublicLinkSection target={target} state={publicState} /> : null}
         </>
       )}
 
-      {/* The Export segment carries its own Copy link card. */}
-      {view === "share" ? (
-        <div className="share-foot">
-          <span className="muted">Only people with access can open this link</span>
-          <button type="button" className="button secondary small" onClick={() => void copyLink()}>
-            {copied ? "Copied" : "Copy link"}
-          </button>
-        </div>
-      ) : null}
+      <div className="share-foot">
+        {publicState.error ? (
+          <>
+            <span role="alert">Could not verify link access.</span>
+            <button type="button" className="button secondary small" onClick={publicState.retry}>Retry</button>
+          </>
+        ) : (
+          <>
+            <span className="muted" role="status">
+              {destination ? destination.description : "Checking link access…"}
+              {destination && feedback?.url === destination.url && !feedback.ok ? (
+                <span className="share-email-link">Copy failed. Select this link manually. {destination.url}</span>
+              ) : null}
+            </span>
+            <button type="button" className="button small" disabled={!destination} onClick={() => void copyLink()}>
+              {destination && feedback?.url === destination.url && feedback.ok ? "Copied" : "Copy link"}
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

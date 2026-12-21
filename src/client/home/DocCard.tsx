@@ -209,7 +209,7 @@ function DocMenuBody(props: {
               actions.onCopyLink(entry);
             }}
           >
-            Copy link
+            Copy private link
           </MenuItem>
           {editable ? (
             <MenuItem

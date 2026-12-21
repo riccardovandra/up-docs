@@ -24,7 +24,6 @@ import {
   ALL_PROJECTS,
   filterEntries,
   HOME_SORTS,
-  HOME_TABS,
   homeEntries,
   NO_PROJECT,
   parsePins,
@@ -49,6 +48,7 @@ import {
   SortIcon,
 } from "../home/icons.tsx";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../home/Menu.tsx";
+import { DocTabs } from "../home/DocTabs.tsx";
 import { AccountMenu } from "../home/AccountMenu.tsx";
 import { TitleDialog } from "../home/TitleDialog.tsx";
 import { useLocalFilesAvailable } from "../local/hostClient.ts";
@@ -80,7 +80,7 @@ import {
   type FolderItem,
 } from "../home/folders/folderState.tsx";
 import { SheetsView } from "../sheets/SheetsView.tsx";
-import { ClaudeArtifacts } from "../htmlPages/ClaudeArtifacts.tsx";
+import { ClaudeArtifacts, useClaudeArtifacts } from "../htmlPages/ClaudeArtifacts.tsx";
 import { PagesView } from "../htmlPages/PagesView.tsx";
 import { DesignsView } from "../designs/DesignsView.tsx";
 import "../home/home.css";
@@ -398,16 +398,33 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
     <div className="home-title-row">
       <h1 className="home-title">{locked ? (embedProject?.name ?? "UP Docs") : "UP Docs"}</h1>
       {locked || kind === "artifacts" ? null : <ProjectSwitcher scope={scope} projects={projects} onChange={chooseScope} />}
-      <LibraryKindSwitch kind={kind} showArtifacts={showArtifacts} />
+      <LibraryKindSwitch kind={kind === "artifacts" ? "docs" : kind} />
       <AccountMenu />
     </div>
+  );
+
+  const artifacts = useClaudeArtifacts(showArtifacts && (kind === "docs" || kind === "artifacts"));
+  const docTabs = (
+    <DocTabs
+      tab={kind === "artifacts" ? "artifacts" : tab}
+      showArtifacts={showArtifacts}
+      count={artifacts.items?.length}
+      onSelect={(next) => {
+        if (next === "artifacts") navigate("/artifacts");
+        else {
+          setTab(next);
+          if (kind === "artifacts") navigate("/");
+        }
+      }}
+    />
   );
 
   if (kind === "artifacts") {
     return (
       <main className="home">
         {titleRow}
-        <ClaudeArtifacts />
+        <div className="home-toolbar">{docTabs}</div>
+        <ClaudeArtifacts {...artifacts} />
       </main>
     );
   }
@@ -468,20 +485,7 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
             ) : null}
 
             <div className="home-toolbar">
-              <div className="home-tabs" role="tablist" aria-label="Whose docs">
-                {HOME_TABS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === item.id}
-                    className="home-tab"
-                    onClick={() => setTab(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
+              {docTabs}
               <div className="home-controls">
                 {searchOpen ? (
                   <div className="home-search">
@@ -740,7 +744,6 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
   return (
     <main className="home">
       {titleRow}
-      {showArtifacts && kind === "docs" ? <ClaudeArtifacts compact /> : null}
       <FolderProvider
         projectId={scopeProject?.id ?? null}
         projectName={scopeLabel}

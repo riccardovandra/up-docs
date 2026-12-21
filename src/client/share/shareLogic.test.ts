@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DocMember, DocRole } from "../../shared/access.ts";
 import {
   completeEmail,
+  shareDestination,
   initials,
   inviteRoles,
   isLastOwner,
@@ -105,4 +106,19 @@ it("builds avatar initials from the name, else the address", () => {
   expect(initials(owner)).toBe("AL");
   expect(initials(editor)).toBe("EV");
   expect(initials(pendingOwner)).toBe("NE");
+});
+
+describe("share destination", () => {
+  it("uses the current public URL until disabled, including after a reset", () => {
+    const privateUrl = "/d/doc/tab";
+    for (const url of ["/p/first", "/p/replacement"]) {
+      expect(shareDestination(privateUrl, {url}, false)?.url).toBe(url);
+    }
+    expect(shareDestination(privateUrl, null, false)?.url).toBe(privateUrl);
+  });
+  it("never copies a private or stale URL while checking or changing access", () => {
+    expect(shareDestination("/d/doc", undefined, false)).toBeNull();
+    expect(shareDestination("/d/doc", null, true)).toBeNull();
+    expect(shareDestination("/d/doc", {url:"/p/old"}, true)).toBeNull();
+  });
 });

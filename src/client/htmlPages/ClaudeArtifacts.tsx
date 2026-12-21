@@ -19,17 +19,16 @@ interface Artifact {
 
 const label = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 
-export function ClaudeArtifacts({
-  compact = false,
-}: {
-  readonly compact?: boolean;
-}) {
+export function useClaudeArtifacts(enabled: boolean) {
   const [items, setItems] = useState<readonly Artifact[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const reload = () => setRefresh((n) => n + 1);
-  useRereadWhileVisible(reload);
+  useRereadWhileVisible(() => {
+    if (enabled) reload();
+  });
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     request<{ artifacts: Artifact[] }>(
       "GET",
@@ -47,8 +46,15 @@ export function ClaudeArtifacts({
       },
     );
     return () => controller.abort();
-  }, [refresh]);
-  if (compact) return items?.length ? <ArtifactShelf items={items} /> : null;
+  }, [enabled, refresh]);
+  return { items, failed, reload };
+}
+
+export function ClaudeArtifacts({
+  items,
+  failed,
+  reload,
+}: ReturnType<typeof useClaudeArtifacts>) {
   return (
     <>
       {failed && (
@@ -74,42 +80,6 @@ function follow(event: React.MouseEvent<HTMLAnchorElement>) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   navigate(event.currentTarget.pathname);
-}
-
-export function ArtifactShelf({
-  items,
-}: {
-  readonly items: readonly Artifact[];
-}) {
-  return (
-    <section className="artifact-shelf" aria-label="Claude Artifacts">
-      <header>
-        <h2>
-          <a href="/artifacts" onClick={follow}>
-            Claude Artifacts
-          </a>
-        </h2>
-        <a href="/artifacts" onClick={follow}>
-          View all {items.length} →
-        </a>
-      </header>
-      <div>
-        {items.slice(0, 3).map((item) => (
-          <a key={item.pageId} href={pagePath(item.pageId)} onClick={follow}>
-            <span className="artifact-mark">
-              <PageIcon size={18} />
-            </span>
-            <span>
-              <strong title={item.title}>{item.title}</strong>
-              <small>
-                {label(item.account)} · {formatDay(item.updatedAt)}
-              </small>
-            </span>
-          </a>
-        ))}
-      </div>
-    </section>
-  );
 }
 
 export function ArtifactLibrary({
@@ -141,6 +111,20 @@ export function ArtifactLibrary({
         <h2>
           Claude Artifacts <small>{shown.length}</small>
         </h2>
+      </header>
+      <div className="artifact-tools">
+        <select
+          aria-label="Account"
+          value={account ?? ""}
+          onChange={(event) => setPicked(event.target.value || null)}
+        >
+          <option value="">All accounts</option>
+          {accounts.map((name) => (
+            <option key={name} value={name}>
+              {label(name)}
+            </option>
+          ))}
+        </select>
         <input
           type="search"
           aria-label="Search artifacts"
@@ -148,27 +132,8 @@ export function ArtifactLibrary({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-      </header>
+      </div>
       <div className="artifact-library">
-        <aside aria-label="Claude Artifacts">
-          <h3>Accounts</h3>
-          {[null, ...accounts].map((name) => (
-            <button
-              type="button"
-              key={name ?? ""}
-              className="library-kind-option"
-              aria-pressed={account === name}
-              onClick={() => setPicked(name)}
-            >
-              <span>{name ? label(name) : "All accounts"}</span>
-              <small>
-                {name
-                  ? items.filter((item) => item.account === name).length
-                  : items.length}
-              </small>
-            </button>
-          ))}
-        </aside>
         {!shown.length ? (
           <p className="muted" role="status">
             No matching artifacts. Try another title or account.

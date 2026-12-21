@@ -24,6 +24,8 @@
 }
 
 .share-panel {
+  max-height: calc(100dvh - var(--open-tabs-height, 0px) - 5rem);
+  overflow-y: auto;
   position: absolute;
   right: 0;
   top: calc(100% + 0.4rem);
@@ -454,6 +456,9 @@
 }
 
 .share-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--popover);
   display: flex;
   align-items: center;
   justify-content: space-between;

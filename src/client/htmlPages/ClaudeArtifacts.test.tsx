@@ -2,13 +2,31 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { isLibraryRoute, parseRoute } from "../router.ts";
-import { ArtifactLibrary, ArtifactShelf } from "./ClaudeArtifacts.tsx";
+import { DocTabs } from "../home/DocTabs.tsx";
+import { ArtifactLibrary } from "./ClaudeArtifacts.tsx";
 
 describe("Claude Artifacts", () => {
   it("uses the library route while imported pages keep the ordinary viewer", () => {
     expect(parseRoute("/artifacts")).toEqual({ name: "artifacts" });
     expect(isLibraryRoute(parseRoute("/artifacts"))).toBe(true);
     expect(parseRoute("/pages/one")).toEqual({ name: "page", pageId: "one" });
+  });
+
+  it("puts the live count after Shared with you and hides it in restricted views", () => {
+    const tabs = (visible: boolean) =>
+      renderToStaticMarkup(
+        <DocTabs
+          showArtifacts={visible}
+          count={42}
+          tab={visible ? "artifacts" : "all"}
+          onSelect={() => {}}
+        />,
+      );
+    expect(tabs(true)).toMatch(
+      /Shared with you.*aria-selected="true".*Artifacts.*42/,
+    );
+    expect(tabs(false)).not.toContain("Artifacts");
+    expect(tabs(false)).not.toContain("42");
   });
 
   it("shows a first sync instruction before anything has been imported", () => {
@@ -28,16 +46,10 @@ describe("Claude Artifacts", () => {
     }));
     const html = renderToStaticMarkup(<ArtifactLibrary items={items} />);
     expect(html).toContain('aria-label="Search artifacts"');
-    const shelf = renderToStaticMarkup(
-      <ArtifactShelf items={[...items, { ...items[0]!, pageId: "four" }]} />,
-    );
-    expect(shelf).toContain('href="/artifacts"');
-    expect(shelf).toContain("View all 4");
-    expect(shelf.match(/href="\/pages\//g)).toHaveLength(3);
-    expect(shelf).not.toContain("/pages/four");
-    expect(html.match(/<button/g)).toHaveLength(3);
-    expect(html).toContain("Demo</span>");
-    expect(html).toContain("Team</span>");
+    expect(html).toContain('aria-label="Account"');
+    expect(html.match(/<option/g)).toHaveLength(3);
+    expect(html).toContain("Demo</option>");
+    expect(html).toContain("Team</option>");
     expect(html).toContain("Budget &lt;example&gt;");
     expect(html).toContain('href="/pages/1"');
     expect(html).toContain('href="https://claude.ai/artifact/1"');

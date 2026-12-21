@@ -1,35 +1,3 @@
-.artifact-library {
-  display: grid;
-  grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr);
-  gap: 1.5rem;
-  margin-top: 2rem;
-}
-
-.artifact-library h3 {
-  font-size: 0.95rem;
-  margin: 0.5rem 0.75rem;
-}
-
-.artifact-library button {
-  width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.artifact-library .doc-table {
-  align-self: start;
-  margin: 0;
-}
-
-@media (max-width: 960px) {
-  .artifact-library {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .artifact-library button {
-    width: auto;
-  }
-}
-
 .artifact-import {
   margin-top: 1.5rem;
 }
@@ -57,104 +25,61 @@
   border-radius: 0.4rem;
 }
 
-.artifact-shelf {
-  margin-top: 1.65rem;
-  padding-bottom: 1.3rem;
-  border-bottom: 1px solid var(--border);
-}
-.artifact-shelf header,
-.artifact-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+.home-toolbar:has(.artifact-tab),
+.home-tabs:has(.artifact-tab) {
   flex-wrap: wrap;
 }
-.artifact-shelf h2,
-.artifact-heading h2 {
-  margin: 0;
-  font: 500 1.45rem/1.35 var(--font-serif);
-}
-.artifact-shelf a {
-  text-decoration: none;
-  color: inherit;
-}
-.artifact-shelf header a:hover {
-  text-decoration: underline;
-}
-.artifact-shelf header > a {
-  font-weight: 500;
-  font-size: 0.9rem;
-}
-.artifact-shelf > div {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.8rem;
-  margin-top: 0.7rem;
-}
-.artifact-shelf > div > a {
-  display: flex;
+.home-tab.artifact-tab {
+  display: inline-flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.8rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  gap: 0.45rem;
 }
-.artifact-shelf > div > a:hover {
-  background: var(--hover);
-  border-color: var(--muted);
+.home-tab.artifact-tab svg {
+  color: color-mix(in srgb, #cc6738 80%, var(--text));
 }
-.artifact-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.35rem;
-  height: 2.35rem;
-  border-radius: 8px;
+.home-tab.artifact-tab[aria-selected="true"] {
   background: color-mix(in srgb, #db8056 19%, var(--surface));
-  color: color-mix(in srgb, #db8056 55%, var(--text));
+  color: color-mix(in srgb, #c75424 40%, var(--text));
 }
-.artifact-shelf span {
-  min-width: 0;
+.artifact-tab span {
+  background: var(--chip-bg);
+  border-radius: 6px;
+  padding: 0.05rem 0.4rem;
+  font-size: 0.8rem;
 }
-.artifact-shelf strong,
-.artifact-shelf small {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.artifact-tab[aria-selected="true"] span {
+  background: var(--surface);
 }
-.artifact-shelf strong {
-  font-weight: 500;
+.artifact-heading h2 {
+  margin: 1.75rem 0 1rem;
+  font: normal 1.65rem var(--font-serif);
 }
-.artifact-shelf small,
-.artifact-library small,
 .artifact-heading small {
+  font: 400 0.9rem var(--font-sans);
   color: var(--muted);
-  font: 400 0.83rem/1.6 var(--font-sans);
 }
-.artifact-heading {
-  margin-top: 2rem;
+.artifact-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
-.artifact-heading input {
+.artifact-tools input,
+.artifact-tools select {
+  max-width: 100%;
   font: inherit;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--input);
   border-radius: 8px;
-  padding: 0.4rem 0.8rem;
-  max-width: 100%;
+  padding: 0.45rem 0.8rem;
 }
-.artifact-library button {
-  justify-content: space-between;
+.artifact-library .doc-table {
+  margin-top: 1.5rem;
 }
-@media (max-width: 720px) {
-  .artifact-shelf > div {
-    grid-template-columns: 1fr;
-    gap: 0.4rem;
-  }
-  .artifact-shelf > div > a {
-    padding: 0.45rem 0.7rem;
+@media (max-width: 500px) {
+  .home-tabs:has(.artifact-tab) .home-tab {
+    padding: 0.4rem 0.45rem;
+    font-size: 0.9rem;
   }
 }

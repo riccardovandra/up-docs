@@ -64,6 +64,7 @@ export function ShareButton(props: {
       </button>
       {open ? (
         <ShareDialog
+          key={props.target.kind + ":" + props.target.id}
           target={props.target}
           title={props.title}
           role={props.role}

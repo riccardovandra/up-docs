@@ -131,3 +131,15 @@ const ERROR_TEXT: Readonly<Record<string, string>> = {
 /** Inline text for a failed share call, from the API's `error` code. */
 export const shareErrorText = (code: string | undefined) =>
   (code && ERROR_TEXT[code]) || "Something went wrong. Try again.";
+
+/** Undefined means the server has not confirmed the access level yet. */
+export function shareDestination(
+  privateUrl: string,
+  publicLink: { readonly url: string } | null | undefined,
+  busy: boolean,
+): { readonly url: string; readonly description: string } | null {
+  if (busy || publicLink === undefined) return null;
+  return publicLink
+    ? { url: publicLink.url, description: "Public · Anyone can view without signing in." }
+    : { url: privateUrl, description: "Private · Only people with access can open this link." };
+}

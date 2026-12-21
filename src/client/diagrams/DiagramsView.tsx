@@ -39,7 +39,7 @@ import "./diagrams.css";
 export type LibraryKind = "docs" | "diagrams" | "sheets" | "pages" | "designs" | "artifacts";
 
 /** The switch in the library's title row: the docs, diagrams, sheets, pages or designs. */
-export function LibraryKindSwitch(props: { readonly kind: LibraryKind; readonly showArtifacts: boolean }) {
+export function LibraryKindSwitch(props: { readonly kind: LibraryKind }) {
   const option = (kind: LibraryKind, path: string, label: string, icon: ReactNode) => (
     <button
       type="button"
@@ -57,7 +57,6 @@ export function LibraryKindSwitch(props: { readonly kind: LibraryKind; readonly 
       {option("diagrams", "/diagrams", "Diagrams", <DiagramIcon size={16} />)}
       {option("sheets", "/sheets", "Sheets", <SheetIcon size={16} />)}
       {option("pages", "/pages", "Pages", <PageIcon size={16} />)}
-      {props.showArtifacts ? option("artifacts", "/artifacts", "Claude Artifacts", <PageIcon size={16} />) : null}
       {option("designs", "/designs", "Designs", <DesignIcon size={16} />)}
     </div>
   );
