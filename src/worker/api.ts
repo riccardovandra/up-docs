@@ -1,3 +1,4 @@
+import { sharingResponse } from "./sharedPageMemory.ts";
 import { memoryResponse } from "./pageMemory.ts";
 import {
   DOC_STATUSES,
@@ -431,6 +432,16 @@ export async function handleApi(
     owners: deps.owners,
     now,
   });
+  if (path === "/api/page-memory/share" && method === "POST") {
+    if (
+      (principal && principal.kind !== "session") ||
+      !request.headers.has("Origin") ||
+      !isSameOriginWrite(request, deps) ||
+      request.headers.get("Content-Type")?.split(";")[0] !== "application/json" ||
+      request.headers.get("X-Page-Memory") !== "1"
+    ) return error(403, "session_required");
+    return sharingResponse(request, deps, principal?.userId ?? "", now);
+  }
   if (!principal) return error(401, "unauthorized");
   const need = (docId: string, role: DocRole) =>
     Access.requireDocRole(deps.db, docId, principal.userId, role);

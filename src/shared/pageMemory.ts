@@ -144,3 +144,20 @@ export function validValues(fields: Field[], values: unknown): values is Values 
     })
   );
 }
+
+export type ShareMode = "off" | "view" | "personal" | "shared";
+export interface Sharing {
+  grant: string;
+  mode: ShareMode;
+  active: boolean;
+  docOwner: boolean;
+  pageOwner: boolean;
+  members: { id: string; name: string }[];
+  writers: string[];
+}
+export interface MemoryRoute {
+  pin: Pin;
+  scope: "private" | "personal" | "shared" | "temporary" | "view";
+  grant?: string;
+  sharing?: Sharing;
+}

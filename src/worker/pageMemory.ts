@@ -12,7 +12,13 @@ import type { ApiDeps } from "./api.ts";
 
 import { getVersion, pageObjectKey } from "./htmlPages.ts";
 import { sha256Hex } from "./crypto.ts";
-import { privatePageVersion } from "./pageMemoryPolicy.ts";
+import {
+  withinWriteLimit,
+  bindingKey,
+  bindingIds,
+  privatePageVersion,
+  type Guard,
+} from "./pageMemoryPolicy.ts";
 
 type Store = Pick<ApiDeps, "db" | "images">;
 type Row = {
@@ -24,7 +30,7 @@ type Row = {
   minute: number;
   writes: number;
 };
-class Refusal extends Error {
+export class Refusal extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
     super(message);
@@ -33,7 +39,24 @@ class Refusal extends Error {
 }
 const key = "user_id=? AND doc_id=? AND tab_id=? AND page_id=? AND instance_id=?";
 
-async function inspect({ db, images }: Store, userId: string, pin: Pin) {
+export async function inspectLayout(
+  { db, images }: Store,
+  userId: string,
+  pin: Pin,
+  guard?: Guard,
+) {
+  async function check() {
+    if (guard) {
+      if (
+        !(await db
+          .prepare("SELECT 1 WHERE " + guard.sql)
+          .bind(...guard.args)
+          .first())
+      )
+        throw new Refusal(403, "access");
+    } else if ((await privatePageVersion(db, userId, pin)) !== pin.version)
+      throw new Refusal(409, "version_changed");
+  }
   if (
     !validBinding(pin) ||
     pin.userId !== userId ||
@@ -45,8 +68,7 @@ async function inspect({ db, images }: Store, userId: string, pin: Pin) {
     throw new Refusal(400, "invalid_binding");
   const { docId, tabId, pageId, instanceId, version, sha256 } = pin;
 
-  if ((await privatePageVersion(db, userId, pin)) !== version)
-    throw new Refusal(409, "version_changed");
+  await check();
   const tab = await db
     .prepare("SELECT version,markdown FROM tabs WHERE id=? AND doc_id=?")
     .bind(tabId, docId)
@@ -71,17 +93,39 @@ async function inspect({ db, images }: Store, userId: string, pin: Pin) {
   );
   const ids = [userId, docId, tabId, pageId, instanceId];
   // Revalidate after the object read so revocation during storage I/O fails closed.
-  if ((await privatePageVersion(db, userId, pin)) !== version)
-    throw new Refusal(409, "version_changed");
+  await check();
   const checked = await db
     .prepare("SELECT version FROM tabs WHERE id=? AND doc_id=?")
     .bind(tabId, docId)
     .first<{ version: number }>();
   if (checked?.version !== tab.version) throw new Refusal(409, "binding_changed");
+  return { ids, tab, fields, schema, layout, check };
+}
+
+async function inspect(store: Store, userId: string, pin: Pin, guard?: Guard) {
+  const { db } = store;
+  const { ids, tab, fields, schema, layout, check } = await inspectLayout(
+    store,
+    userId,
+    pin,
+    guard,
+  );
+  const { version, sha256 } = pin;
+  if (
+    !guard &&
+    (await db
+      .prepare(
+        "SELECT 1 FROM active_page_sharing WHERE mode IN ('view','shared') AND " + bindingKey,
+      )
+      .bind(...bindingIds(pin))
+      .first())
+  )
+    throw new Refusal(403, "access");
   const row = await db
     .prepare("SELECT * FROM page_memory WHERE " + key)
     .bind(...ids)
     .first<Row>();
+  if (guard) await check();
   const approved = row?.approved_version === version && row.approved_digest === sha256;
   const values: unknown = row ? JSON.parse(row.saved) : {};
   if (row && row.saved !== "{}" && row.schema_hash !== schema)
@@ -107,7 +151,7 @@ export async function readPrivateMemory(
   return { values: snapshot.values, revision: snapshot.revision };
 }
 
-async function apply(
+export async function apply(
   store: Store,
   userId: string,
   pin: Pin,
@@ -115,9 +159,10 @@ async function apply(
   revision: unknown,
   values: unknown,
   now: number,
+  guard?: Guard,
 ): Promise<Snapshot> {
   const { db } = store;
-  const { ids, tab, fields, row, schema, snapshot } = await inspect(store, userId, pin);
+  const { ids, tab, fields, row, schema, snapshot } = await inspect(store, userId, pin, guard);
   if (action === "read") return snapshot;
   if (revision !== snapshot.revision) throw new Refusal(409, "conflict");
   if (action === "approve" && snapshot.approved) return snapshot;
@@ -138,10 +183,10 @@ async function apply(
       `INSERT INTO page_memory
  (user_id,doc_id,tab_id,page_id,instance_id,approved_version,approved_digest,schema_hash,revision,saved,minute,writes)
  SELECT ?,?,?,?,?,?,?,?,?,?,?,?
- WHERE EXISTS(SELECT 1 FROM tabs t JOIN doc_members m ON m.doc_id=t.doc_id
- WHERE t.id=? AND t.doc_id=? AND t.version=? AND m.user_id=?)
+ WHERE EXISTS(SELECT 1 FROM tabs t WHERE t.id=? AND t.doc_id=? AND t.version=?)
+ AND ${guard?.sql ?? "EXISTS(SELECT 1 FROM doc_members WHERE user_id=? AND doc_id=?) AND NOT EXISTS(SELECT 1 FROM active_page_sharing WHERE mode IN ('view','shared') AND " + bindingKey + ")"}
  AND EXISTS(SELECT 1 FROM pages WHERE id=? AND version=?)
- AND (SELECT coalesce(sum(writes),0) FROM page_memory WHERE user_id=? AND minute=?)<180
+ AND ${withinWriteLimit}
  AND (?=0 OR EXISTS(SELECT 1 FROM page_memory WHERE ${key}))
  AND (? > 0 OR (SELECT count(*) FROM page_memory WHERE user_id=?)<1000)
  ON CONFLICT DO UPDATE SET approved_version=excluded.approved_version, approved_digest=excluded.approved_digest,
@@ -160,9 +205,11 @@ async function apply(
       pin.tabId,
       pin.docId,
       tab.version,
-      userId,
+      ...(guard?.args ?? [userId, pin.docId, ...bindingIds(pin)]),
       pin.pageId,
       pin.version,
+      userId,
+      minute,
       userId,
       minute,
       revision,
@@ -196,22 +243,7 @@ export async function memoryResponse(
   const reply = (data: unknown, status = 200) =>
     Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
   try {
-    const reader = req.body?.getReader();
-    if (!reader) throw new Refusal(400, "invalid_request");
-    const decoder = new TextDecoder("utf-8", { fatal: true });
-    let size = 0,
-      text = "";
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > 12288) {
-        void reader.cancel();
-        throw new Refusal(413, "too_large");
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-    const body: unknown = JSON.parse(text + decoder.decode());
+    const body = await memoryBody(req);
     if (!dictionary(body) || !dictionary(body.pin) || Object.keys(body.pin).length !== 7)
       throw new Refusal(400, "invalid_request");
     const { pin, action, revision, values } = body;
@@ -229,4 +261,24 @@ export async function memoryResponse(
       return reply({ error: "invalid_request" }, 400);
     throw e;
   }
+}
+
+export async function memoryBody(req: Request): Promise<unknown> {
+  const reader = req.body?.getReader();
+  if (!reader) throw new Refusal(400, "invalid_request");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0,
+    text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > 12288) {
+      void reader.cancel();
+      throw new Refusal(413, "too_large");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  const body: unknown = JSON.parse(text + decoder.decode());
+  return body;
 }
