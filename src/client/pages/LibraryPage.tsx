@@ -133,6 +133,7 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
   const locked = embedProject?.locked === true && embedKey !== null;
   const showArtifacts = admin && !locked;
   const kind = props.kind === "artifacts" && !showArtifacts ? "docs" : (props.kind ?? "docs");
+  const artifacts = useClaudeArtifacts(showArtifacts && (kind === "docs" || kind === "artifacts"));
   /** The group shown: ALL_GROUPS, a group's name, or null for docs in no group. */
   const [groupPick, setGroupPick] = useState<string | null>(ALL_GROUPS);
 
@@ -403,7 +404,6 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
     </div>
   );
 
-  const artifacts = useClaudeArtifacts(showArtifacts && (kind === "docs" || kind === "artifacts"));
   const docTabs = (
     <DocTabs
       tab={kind === "artifacts" ? "artifacts" : tab}
