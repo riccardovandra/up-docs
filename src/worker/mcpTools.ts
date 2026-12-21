@@ -1,3 +1,4 @@
+import { MEMORY_TOOLS, memoryHandlers } from "./mcpPageMemory.ts";
 // The agent tools behind `/mcp`. Reads go through `docs.ts`; every write to an
 // existing doc goes through `deps.rooms` so open editors receive it live.
 
@@ -2415,6 +2416,7 @@ export const TOOLS = [
       ],
     },
   },
+  ...MEMORY_TOOLS,
   ...DesignTools.DESIGN_TOOLS,
 ] as const;
 
@@ -2424,6 +2426,7 @@ const handlers: Record<
   ToolName,
   (args: Args, ctx: ToolContext) => Promise<object>
 > = {
+  ...memoryHandlers,
   format_guide: async (args) => {
     const topic = requireString(args, "topic", 40);
     if (!Object.hasOwn(FORMAT_GUIDES, topic)) {

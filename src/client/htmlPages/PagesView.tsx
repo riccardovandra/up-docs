@@ -1,3 +1,4 @@
+import { ChecklistDialog } from "./ChecklistDialog.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import { pagePath, type PageListItem } from "../../shared/htmlPages.ts";
@@ -49,6 +50,7 @@ export function PagesView(props: {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState<PageListItem | null>(null);
+  const [checklist,setChecklist] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const reload = useCallback(async () => {
@@ -185,6 +187,8 @@ export function PagesView(props: {
           </button>
         </div>
         <div className="home-controls">
+          <button type="button" className="button secondary" disabled={busy} onClick={() => setChecklist(true)}>New checklist</button>
+          {checklist && <ChecklistDialog create={create} close={() => setChecklist(false)} />}
           <button
             type="button"
             className="button diagram-new-button"

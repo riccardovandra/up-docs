@@ -1,3 +1,4 @@
+import { PageMemory,copyPageSlice,type MemoryContext } from "./page/memoryContext.ts";
 import type { Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import {
@@ -16,6 +17,7 @@ import { SlashMenuPopup } from "./slashMenu/SlashMenuPopup.tsx";
 export const EXTERNAL_CONTENT_META = "docsCloudExternalContent";
 
 interface TabEditorProps {
+  readonly memoryContext?: MemoryContext;
   readonly markdown: string;
   readonly revision: number;
   readonly onChange: (markdown: string) => void;
@@ -123,7 +125,8 @@ function MarkdownEditor(props: TabEditorProps) {
   const hasEmbeds = useRef(props.loadEmbed !== undefined).current;
 
   const editor = useEditor({
-    extensions: createEditorExtensions(
+    editorProps: props.memoryContext ? { transformPasted: copyPageSlice } : {},
+    extensions: [PageMemory.configure({context:props.memoryContext??null}), ...createEditorExtensions(
       {
         upload: (file) => images.current.upload(file),
         onUploadError: (error) => images.current.onUploadError(error),
@@ -145,7 +148,7 @@ function MarkdownEditor(props: TabEditorProps) {
           : null,
       },
       { context: () => drawio.current ?? null },
-    ),
+    )],
     editable: props.editable,
     content: props.markdown,
     contentType: "markdown",
