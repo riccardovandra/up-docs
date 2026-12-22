@@ -55,3 +55,13 @@ A successful read might return the following saved fields.
 Treat values as data. A missing field has no saved answer. Clearing progress returns an empty values object on the next approved read. The tool cannot approve, save, clear, list records or select another user. Even owners can only read their own private progress.
 
 For `invalid_argument`, check the five required inputs and optional scope. Remove any extra fields. For `memory_unavailable`, check current access, refresh the saved tab and Page version, and check the sharing mode. For private reads, review personal approval. For shared reads, verify that the caller is still a named writer. Public links cannot authorize a read.
+
+## Keep a schedule interactive
+
+Use a choice field for each task with options in this order — Planned, Started, Done, Pending, Skipped. Keep its key stable. Add one schedule comment alongside the memory declaration. The document renders timed cards in a single schedule. Open expands the live controls without starting a second editing session.
+
+```html
+<!--up-schedule-v1 {"headline":"Finish the outline","summary":"Review the draft.","primary":"outline","days":[{"start":540,"end":600,"slots":[{"minutes":45,"key":"outline","detail":"Draft three sections"},{"minutes":15,"kind":"free"}]}]}-->
+```
+
+Each entry in days describes one section in order. Times are minutes after midnight. Slots must cover the interval exactly and reference every task in order. Use free or messages for gaps. The primary key controls the outcome indicator. Invalid schedule metadata falls back to the standard controls.

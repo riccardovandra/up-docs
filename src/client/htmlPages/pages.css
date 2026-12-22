@@ -161,7 +161,10 @@ button.page-viewer-title:hover {
 }
 
 /* The source shows while editing, and until it names a page. */
-.tab-editor .ProseMirror .page-embed:is([data-editing], [data-state="invalid"]) pre.page-embed-source {
+.tab-editor
+  .ProseMirror
+  .page-embed:is([data-editing], [data-state="invalid"])
+  pre.page-embed-source {
   display: block;
 }
 
@@ -192,4 +195,29 @@ button.page-viewer-title:hover {
   .page-block-frame {
     display: none;
   }
+}
+
+button.page-block-open {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.page-memory-dialog {
+  width: min(940px, 94vw);
+  max-height: 90dvh;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem;
+  background: var(--surface);
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+.page-memory-dialog::backdrop {
+  background: #10152366;
+}
+.page-memory-dialog > button {
+  display: block;
+  margin: 0 0 0.75rem auto;
 }

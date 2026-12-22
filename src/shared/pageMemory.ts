@@ -18,7 +18,23 @@ export type Field = { key: string; label: string } & (
   | { type: "number"; min: number; max: number }
   | { type: "choice"; options: string[] }
 );
+export interface Schedule {
+  headline: string;
+  summary: string;
+  primary: string;
+  days: {
+    start: number;
+    end: number;
+    slots: {
+      minutes: number;
+      key?: string;
+      detail?: string;
+      kind?: "free" | "messages";
+    }[];
+  }[];
+}
 export interface Layout {
+  schedule?: Schedule;
   title: string;
   theme: "forest" | "ocean" | "plum";
   sections: { title: string; fields: Field[] }[];
@@ -53,18 +69,84 @@ const short = (v: unknown): v is string =>
 const bounded = (v: unknown): v is number => typeof v === "number" && Math.abs(v) <= 1e9;
 
 // This is a data envelope, never an HTML parser. No markup crosses into the renderer.
-export function layoutFrom(html: string): Layout | null {
-  const marker = "<!--up-memory-v1 ";
+function envelope(html: string, marker: string): unknown {
   const start = html.indexOf(marker);
   const end = html.indexOf("-->", start);
   if (start < 0 || start !== html.lastIndexOf(marker) || end < 0 || end - start > 32768)
     return null;
-  let data: unknown;
   try {
-    data = JSON.parse(html.slice(start + marker.length, end));
+    return JSON.parse(html.slice(start + marker.length, end));
   } catch {
     return null;
   }
+}
+
+const statuses = ["Planned", "Started", "Done", "Pending", "Skipped"];
+const plain = (v: unknown): v is string =>
+  typeof v === "string" &&
+  /^[\p{L}\p{M}\p{N} ._!?,’'():–—&/%+";#€-]{1,240}$/u.test(v) &&
+  !!v.trim();
+
+// A schedule can only decorate the same choices, once each, in their original order.
+function validSchedule(
+  data: unknown,
+  sections: Layout["sections"],
+  keys: Set<string>,
+): data is Schedule {
+  if (!dictionary(data) || Object.keys(data).length !== 4) return false;
+  const { headline, summary, primary, days } = data;
+  if (
+    !plain(headline) ||
+    !plain(summary) ||
+    typeof primary !== "string" ||
+    !keys.has(primary) ||
+    !Array.isArray(days) ||
+    days.length !== sections.length
+  )
+    return false;
+  return days.every((day, i) => {
+    if (!dictionary(day) || Object.keys(day).length !== 3) return false;
+    const { start, end, slots } = day;
+    if (
+      typeof start !== "number" ||
+      typeof end !== "number" ||
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      end > 1440 ||
+      !Array.isArray(slots) ||
+      slots.length > 128
+    )
+      return false;
+    const fields = sections[i]!.fields;
+    let index = 0;
+    let time = start;
+    for (const slot of slots) {
+      if (!dictionary(slot)) return false;
+      const { minutes, kind, key, detail } = slot;
+      if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1) return false;
+      time += minutes;
+      if (kind === "free" || kind === "messages") {
+        if (Object.keys(slot).length !== 2) return false;
+        continue;
+      }
+      const field = fields[index++];
+      if (
+        field?.type !== "choice" ||
+        field.key !== key ||
+        field.options.length !== statuses.length ||
+        !statuses.every((status, j) => field.options[j] === status) ||
+        (detail !== undefined && !plain(detail)) ||
+        Object.keys(slot).length !== (detail === undefined ? 2 : 3)
+      )
+        return false;
+    }
+    return time === end && index === fields.length;
+  });
+}
+
+export function layoutFrom(html: string): Layout | null {
+  const data = envelope(html, "<!--up-memory-v1 ");
   if (!dictionary(data) || Object.keys(data).length !== 3) return null;
   const { title, theme, sections } = data;
   if (
@@ -124,6 +206,8 @@ export function layoutFrom(html: string): Layout | null {
     }
     layout.sections.push({ title: section.title, fields });
   }
+  const schedule = envelope(html, "<!--up-schedule-v1 ");
+  if (validSchedule(schedule, layout.sections, keys)) layout.schedule = schedule;
   return layout;
 }
 export function validValues(fields: Field[], values: unknown): values is Values {

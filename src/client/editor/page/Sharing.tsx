@@ -3,7 +3,7 @@ import type { Binding, MemoryRoute, Pin, ShareMode, Sharing } from "../../../sha
 
 export function requestMemory(
   body: object,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
   token?: string,
   privateOnly = false,
 ) {
@@ -17,12 +17,17 @@ export function requestMemory(
     credentials: "same-origin",
     mode: "same-origin",
     redirect: "error",
-    signal,
+    ...(signal ? { signal } : { keepalive: true }),
     body: JSON.stringify(body),
   });
 }
 
-export function useRoute(binding: Binding, signal: AbortSignal, token?: string) {
+export function useRoute(
+  binding: Binding,
+  signal: AbortSignal,
+  token: string | undefined,
+  editing: { current: boolean },
+) {
   const [route, setRoute] = useState<MemoryRoute | null>();
   useEffect(() => {
     let pending = false;
@@ -37,9 +42,25 @@ export function useRoute(binding: Binding, signal: AbortSignal, token?: string) 
           retry = window.setTimeout(check, 1200);
           return;
         }
+        if (!res.ok && ![401, 403, 404].includes(res.status)) {
+          if (!signal.aborted) setRoute((old) => old ?? null);
+          return;
+        }
         const next: MemoryRoute | null = res.ok ? await res.json() : null;
         if (!signal.aborted)
-          setRoute((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+          setRoute((old) => {
+            if (
+              editing.current &&
+              old &&
+              next &&
+              old.scope === next.scope &&
+              old.grant === next.grant &&
+              old.pin.userId === next.pin.userId &&
+              old.pin.version !== next.pin.version
+            )
+              return old;
+            return JSON.stringify(old) === JSON.stringify(next) ? old : next;
+          });
       } catch {
         if (!signal.aborted) setRoute((old) => old ?? null);
       } finally {
@@ -54,7 +75,7 @@ export function useRoute(binding: Binding, signal: AbortSignal, token?: string) 
       clearTimeout(retry);
       window.removeEventListener("focus", check);
     };
-  }, [signal, binding, token]);
+  }, [signal, binding, token, editing]);
   return route;
 }
 
