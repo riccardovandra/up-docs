@@ -1,5 +1,5 @@
 import { ScheduleView } from "./Schedule.tsx";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Controls, requestMemory, useRoute } from "./Sharing.tsx";
 import type { Binding, MemoryRoute, Snapshot, Values } from "../../../shared/pageMemory.ts";
@@ -345,15 +345,36 @@ function Checklist({
           </>
         )}
         {approved && !failed && controls}
-        {schedule && !temporary && !view && (
-          <details className="schedule-settings">
-            <summary>Settings</summary>
-            {metadata}
-            {approved && !failed && clearButton}
-          </details>
+        {schedule && (
+          <ScheduleSettings
+            route={route}
+            metadata={metadata}
+            clear={approved && !failed && clearButton}
+          />
         )}
       </article>
     </>
+  );
+}
+
+// A read-only owner can manage sharing without permission to edit progress.
+export function ScheduleSettings({
+  route,
+  metadata,
+  clear,
+}: {
+  route: Pick<MemoryRoute, "scope" | "sharing">;
+  metadata: ReactNode;
+  clear: ReactNode;
+}) {
+  const view = route.scope === "view";
+  if (route.scope === "temporary" || (view && !route.sharing)) return null;
+  return (
+    <details className="schedule-settings">
+      <summary>Settings</summary>
+      {metadata}
+      {!view && clear}
+    </details>
   );
 }
 

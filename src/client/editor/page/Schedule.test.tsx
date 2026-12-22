@@ -1,3 +1,4 @@
+import { ScheduleSettings } from "./Memory.tsx";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { ScheduleView } from "./Schedule.tsx";
@@ -49,4 +50,26 @@ it("keeps details available in read-only mode while disabling the five choices",
   const [cards, dialog] = render(true).split("<dialog");
   expect(cards).not.toContain('disabled=""');
   expect(dialog?.match(/disabled=""/g)).toHaveLength(5);
+});
+
+it("keeps sharing management available to read-only owners without offering reset", () => {
+  const sharing = {
+    grant: "grant",
+    mode: "view" as const,
+    active: true,
+    docOwner: true,
+    pageOwner: true,
+    members: [],
+    writers: [],
+  };
+  const owner = renderToStaticMarkup(
+    <ScheduleSettings route={{ scope: "view", sharing }} metadata="Manage sharing" clear="Reset" />,
+  );
+  expect(owner).toContain("Manage sharing");
+  expect(owner).not.toContain("Reset");
+  expect(
+    renderToStaticMarkup(
+      <ScheduleSettings route={{ scope: "view" }} metadata="Manage sharing" clear="Reset" />,
+    ),
+  ).toBe("");
 });
