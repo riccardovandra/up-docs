@@ -167,7 +167,32 @@ export class PageBlockView implements NodeView {
     name.textContent = title ?? "Page";
     const actions = document.createElement("span");
     actions.className = "page-block-actions";
-    if (block && !publicShare()) {
+    if (block?.instanceId && !publicShare()) {
+      // Keep the mounted editor, including any pending save, in the same document.
+      const expand = document.createElement("button");
+      expand.type = "button";
+      expand.className = "page-block-open";
+      expand.textContent = "Open";
+      expand.setAttribute("aria-haspopup", "dialog");
+      const dialog = document.createElement("dialog");
+      dialog.className = "page-memory-dialog";
+      dialog.setAttribute("aria-label", block.caption || "Interactive page");
+      const close = document.createElement("button");
+      close.type = "button";
+      close.textContent = "Close";
+      close.className = "page-block-open";
+      close.addEventListener("click", () => dialog.close());
+      dialog.append(close);
+      expand.addEventListener("click", () => {
+        dialog.append(body);
+        dialog.showModal();
+      });
+      dialog.addEventListener("close", () => {
+        if (!dialog.open) bar.after(body);
+      });
+      actions.append(expand);
+      card.append(dialog);
+    } else if (block && !publicShare()) {
       const open = document.createElement("a");
       open.className = "page-block-open";
       open.href = pagePath(block.pageId);

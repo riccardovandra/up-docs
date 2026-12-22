@@ -83,7 +83,9 @@ function envelope(html: string, marker: string): unknown {
 
 const statuses = ["Planned", "Started", "Done", "Pending", "Skipped"];
 const plain = (v: unknown): v is string =>
-  typeof v === "string" && /^[\p{L}\p{M}\p{N} ._!?,’'():–—&/-]{1,240}$/u.test(v) && !!v.trim();
+  typeof v === "string" &&
+  /^[\p{L}\p{M}\p{N} ._!?,’'():–—&/%+";#€-]{1,240}$/u.test(v) &&
+  !!v.trim();
 
 // A schedule can only decorate the same choices, once each, in their original order.
 function validSchedule(

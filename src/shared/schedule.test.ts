@@ -62,6 +62,10 @@ describe("optional schedule presentation", () => {
     ])
       expect(layoutFrom(memory + invalid)).toEqual(layoutFrom(memory));
   });
+  it("keeps ordinary punctuation in schedule descriptions", () => {
+    const summary = 'Review #2 + 5% of €40; mark "ready"';
+    expect(layoutFrom(memory + marker({ ...schedule, summary }))?.schedule?.summary).toBe(summary);
+  });
   it("requires the exact status options", () => {
     expect(layoutFrom(memory.replace("Done", "Open") + marker(schedule))?.schedule).toBeUndefined();
   });

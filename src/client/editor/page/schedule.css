@@ -39,8 +39,7 @@
   }
   header,
   .spread,
-  footer,
-  nav {
+  footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -136,11 +135,7 @@
     font: 600 12px/20px system-ui;
   }
   .track span {
-    background: repeating-linear-gradient(
-      120deg,
-      transparent 0 4px,
-      #a0a0a533 4px 6px
-    );
+    background: repeating-linear-gradient(120deg, transparent 0 4px, #a0a0a533 4px 6px);
     border: 1px dashed #aaa8;
   }
   .track .comm {
@@ -157,53 +152,8 @@
     font-weight: 600;
     letter-spacing: 0.04em;
   }
-  .board {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-  }
-  .board .task {
-    flex-wrap: wrap;
-  }
-  .board time {
-    width: 100%;
-    order: 3;
-    padding-left: 25px;
-  }
-  .board .label {
-    border-bottom: 3px solid var(--ink);
-    padding-bottom: 7px;
-  }
-  .summary {
-    display: flex;
-    gap: 4px;
-    margin: 12px 0;
-  }
-  .summary span {
-    height: 7px;
-    border-radius: 5px;
-    background: var(--ink);
-    flex: 1;
-  }
   footer {
     margin-top: 16px;
-  }
-  nav {
-    justify-content: center;
-    margin: 10px auto;
-    background: #22232b;
-    color: white;
-    padding: 5px;
-    border-radius: 32px;
-    width: fit-content;
-  }
-  nav button {
-    padding: 7px 12px;
-    border-radius: 22px;
-  }
-  nav .on {
-    background: #fff;
-    color: #20232b;
   }
   dialog {
     border: none;
@@ -232,21 +182,6 @@
     padding-left: 22px;
   }
   @container (max-width:620px) {
-    main {
-      padding: 14px 8px 90px;
-    }
-    .grid,
-    .board {
-      grid-template-columns: 1fr;
-    }
-    .board time {
-      width: auto;
-      order: 0;
-      padding: 0;
-    }
-    nav button {
-      padding: 7px 9px;
-    }
     footer {
       align-items: flex-start;
       flex-direction: column;
@@ -254,12 +189,6 @@
   }
   main {
     padding: 4px 8px;
-  }
-  header {
-    font-size: 11px;
-    letter-spacing: 0;
-    text-transform: none;
-    margin: 8px 0;
   }
   main {
     background: #f6f7f9;
@@ -288,10 +217,6 @@
     background: var(--bg);
     color: var(--ink);
   }
-  nav button:first-of-type:not(.on) {
-    color: white;
-    background: transparent;
-  }
   .task {
     font-weight: 400;
   }
@@ -301,9 +226,5 @@
   section {
     border-inline: 0;
     border-radius: 0;
-  }
-  nav button.on {
-    background: white;
-    color: #20232b;
   }
 }

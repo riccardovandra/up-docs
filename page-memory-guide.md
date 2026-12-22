@@ -58,7 +58,7 @@ For `invalid_argument`, check the five required inputs and optional scope. Remov
 
 ## Keep a schedule interactive
 
-Use a choice field for each task with options in this order — Planned, Started, Done, Pending, Skipped. Keep its key stable. Add one schedule comment alongside the memory declaration. The document renders timed cards and a status board from the same private values.
+Use a choice field for each task with options in this order — Planned, Started, Done, Pending, Skipped. Keep its key stable. Add one schedule comment alongside the memory declaration. The document renders timed cards in a single schedule. Open expands the live controls without starting a second editing session.
 
 ```html
 <!--up-schedule-v1 {"headline":"Finish the outline","summary":"Review the draft.","primary":"outline","days":[{"start":540,"end":600,"slots":[{"minutes":45,"key":"outline","detail":"Draft three sections"},{"minutes":15,"kind":"free"}]}]}-->
