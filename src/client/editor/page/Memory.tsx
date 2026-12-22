@@ -1,3 +1,4 @@
+import { ScheduleView } from "./Schedule.tsx";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Controls, requestMemory, useRoute } from "./Sharing.tsx";
@@ -5,7 +6,7 @@ import type { Binding, MemoryRoute, Snapshot, Values } from "../../../shared/pag
 
 const styles = `
 :host{display:block;color:#182f33;background:#f7faf9;font:15px/1.5 system-ui;user-select:none}
-article{--ink:#155643;--wash:#e0f3e8;padding:clamp(12px,4%,32px)}
+article:has(.schedule){padding:8px;background:white}article{--ink:#155643;--wash:#e0f3e8;padding:clamp(12px,4%,32px)}
 .ocean{--ink:#154575;--wash:#e1efff}.plum{--ink:#632964;--wash:#f6e8fa}
 h2,h3{margin:0;color:var(--ink);overflow-wrap:anywhere}h2{font-size:23px}h3{font-size:16px;margin-bottom:8px}
 progress{width:100%;accent-color:var(--ink)}
@@ -165,69 +166,84 @@ function Checklist({ route, signal, token }: Props & { route: MemoryRoute }) {
         {sharing && <Controls key={sharing.grant} sharing={sharing} pin={pin} signal={signal} />}
         {state && (
           <>
-            <h2>{state.layout.title}</h2>
-            {!!checks.length && (
+            {state.layout.schedule ? (
+              <ScheduleView
+                layout={state.layout}
+                schedule={state.layout.schedule}
+                values={draft}
+                change={change}
+                disabled={
+                  view || !approved || failed?.code === "conflict" || (!!busy && busy !== "save")
+                }
+              />
+            ) : (
               <>
-                <small>
-                  {done} of {checks.length} complete
-                </small>
-                <progress max={checks.length} value={done} />
+                {" "}
+                <h2>{state.layout.title}</h2>
+                {!!checks.length && (
+                  <>
+                    <small>
+                      {done} of {checks.length} complete
+                    </small>
+                    <progress max={checks.length} value={done} />
+                  </>
+                )}
+                {state.layout.sections.map((s, i) => (
+                  <section key={i}>
+                    <h3>{s.title}</h3>
+                    {s.fields.map((f) => {
+                      const value = draft[f.key];
+                      const disabled =
+                        view ||
+                        !approved ||
+                        (!!failed && failed.code === "conflict") ||
+                        (!!busy && busy !== "save");
+                      return (
+                        <label key={f.key}>
+                          {f.type === "boolean" && (
+                            <input
+                              type="checkbox"
+                              disabled={disabled}
+                              checked={value === true}
+                              onChange={(e) => change(f.key, e.target.checked)}
+                            />
+                          )}
+                          {f.label}
+                          {f.type === "choice" && (
+                            <select
+                              disabled={disabled}
+                              value={String(value ?? "")}
+                              onChange={(e) => change(f.key, e.target.value || undefined)}
+                            >
+                              <option value="">Choose…</option>
+                              {f.options.map((o) => (
+                                <option key={o}>{o}</option>
+                              ))}
+                            </select>
+                          )}
+                          {f.type === "number" && (
+                            <input
+                              type="number"
+                              step="any"
+                              min={f.min}
+                              max={f.max}
+                              disabled={disabled}
+                              placeholder={f.min + " – " + f.max}
+                              value={typeof value === "number" ? value : ""}
+                              onChange={(e) => {
+                                const el = e.currentTarget;
+                                setInvalid(!!el.closest("article")?.querySelector("input:invalid"));
+                                change(f.key, el.value === "" ? undefined : el.valueAsNumber);
+                              }}
+                            />
+                          )}
+                        </label>
+                      );
+                    })}
+                  </section>
+                ))}
               </>
             )}
-            {state.layout.sections.map((s, i) => (
-              <section key={i}>
-                <h3>{s.title}</h3>
-                {s.fields.map((f) => {
-                  const value = draft[f.key];
-                  const disabled =
-                    view ||
-                    !approved ||
-                    (!!failed && failed.code === "conflict") ||
-                    (!!busy && busy !== "save");
-                  return (
-                    <label key={f.key}>
-                      {f.type === "boolean" && (
-                        <input
-                          type="checkbox"
-                          disabled={disabled}
-                          checked={value === true}
-                          onChange={(e) => change(f.key, e.target.checked)}
-                        />
-                      )}
-                      {f.label}
-                      {f.type === "choice" && (
-                        <select
-                          disabled={disabled}
-                          value={String(value ?? "")}
-                          onChange={(e) => change(f.key, e.target.value || undefined)}
-                        >
-                          <option value="">Choose…</option>
-                          {f.options.map((o) => (
-                            <option key={o}>{o}</option>
-                          ))}
-                        </select>
-                      )}
-                      {f.type === "number" && (
-                        <input
-                          type="number"
-                          step="any"
-                          min={f.min}
-                          max={f.max}
-                          disabled={disabled}
-                          placeholder={f.min + " – " + f.max}
-                          value={typeof value === "number" ? value : ""}
-                          onChange={(e) => {
-                            const el = e.currentTarget;
-                            setInvalid(!!el.closest("article")?.querySelector("input:invalid"));
-                            change(f.key, el.value === "" ? undefined : el.valueAsNumber);
-                          }}
-                        />
-                      )}
-                    </label>
-                  );
-                })}
-              </section>
-            ))}
             {!approved && (
               <p>
                 {declined
