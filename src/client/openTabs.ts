@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { navigate, parseRoute, type Route } from "./router.ts";
 
 /**
- * A doc, diagram or sheet open in the tab strip. `path` is where it was last,
+ * A doc, diagram, sheet or plan open in the tab strip. `path` is where it was last,
  * in-doc (or in-sheet) tab included.
  */
 export interface OpenTab {
@@ -18,15 +18,17 @@ export function openTabKey(route: Route): string | null {
   if (route.name === "local") return `local:${route.path}`;
   if (route.name === "diagram") return `diagram:${route.diagramId}`;
   if (route.name === "sheet") return `sheet:${route.sheetId}`;
+  if (route.name === "plan") return `plan:${route.planId}`;
   return null;
 }
 
-export type OpenTabKind = "doc" | "diagram" | "sheet";
+export type OpenTabKind = "doc" | "diagram" | "sheet" | "plan";
 
 /** What a tab holds, for its icon. Project files are docs. */
 export function openTabKind(key: string): OpenTabKind {
   if (key.startsWith("diagram:")) return "diagram";
   if (key.startsWith("sheet:")) return "sheet";
+  if (key.startsWith("plan:")) return "plan";
   return "doc";
 }
 
@@ -320,6 +322,9 @@ export const setDiagramTabTitle = (diagramId: string, title: string) =>
 
 export const setSheetTabTitle = (sheetId: string, title: string) =>
   setTabTitle(`sheet:${sheetId}`, title);
+
+export const setPlanTabTitle = (planId: string, title: string) =>
+  setTabTitle(`plan:${planId}`, title);
 
 /** Drops a tab without navigating, e.g. after its diagram or sheet is deleted. */
 export const forgetTab = (key: string) => {

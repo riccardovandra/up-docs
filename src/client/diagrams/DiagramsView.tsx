@@ -9,6 +9,7 @@ import {
 
 import { canEdit as roleCanEdit } from "../../shared/access.ts";
 import { diagramPath, type DiagramListItem } from "../../shared/drawio.ts";
+import { PLANS_PATH } from "../../shared/plans.ts";
 import type { Project } from "../../shared/protocol.ts";
 import { formatDay, type HomeView, type ProjectScope } from "../home/homeLogic.ts";
 import { DiagramIcon, DocIcon, LinkIcon, MoreIcon, PenIcon, PlusIcon } from "../home/icons.tsx";
@@ -26,6 +27,7 @@ import { useFolderItems, useFolders } from "../home/folders/folderState.tsx";
 import { NoProjectBadge, ProjectBadge } from "../home/ProjectSwitcher.tsx";
 import { navigate } from "../router.ts";
 import { PageIcon } from "../htmlPages/PageIcon.tsx";
+import { PlanIcon } from "../plans/PlanIcon.tsx";
 import { SheetIcon } from "../sheets/SheetIcon.tsx";
 import { DesignIcon } from "../designs/DesignIcon.tsx";
 import { DiagramEditor, type DiagramEditorTarget } from "./DiagramEditor.tsx";
@@ -36,9 +38,16 @@ import { diagramsApi } from "./diagramsApi.ts";
 import { NewDiagramDialog } from "./NewDiagramDialog.tsx";
 import "./diagrams.css";
 
-export type LibraryKind = "docs" | "diagrams" | "sheets" | "pages" | "designs" | "artifacts";
+export type LibraryKind =
+  | "docs"
+  | "plans"
+  | "diagrams"
+  | "sheets"
+  | "pages"
+  | "designs"
+  | "artifacts";
 
-/** The switch in the library's title row: the docs, diagrams, sheets, pages or designs. */
+/** The switch in the library's title row: the docs, plans, diagrams, sheets, pages or designs. */
 export function LibraryKindSwitch(props: { readonly kind: LibraryKind }) {
   const option = (kind: LibraryKind, path: string, label: string, icon: ReactNode) => (
     <button
@@ -54,6 +63,7 @@ export function LibraryKindSwitch(props: { readonly kind: LibraryKind }) {
   return (
     <div className="library-kind" role="group" aria-label="Show">
       {option("docs", "/", "Docs", <DocIcon size={16} />)}
+      {option("plans", PLANS_PATH, "Plans", <PlanIcon size={16} />)}
       {option("diagrams", "/diagrams", "Diagrams", <DiagramIcon size={16} />)}
       {option("sheets", "/sheets", "Sheets", <SheetIcon size={16} />)}
       {option("pages", "/pages", "Pages", <PageIcon size={16} />)}

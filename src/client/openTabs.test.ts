@@ -46,6 +46,13 @@ describe("visitTab", () => {
     expect(tabs.map((tab) => openTabKind(tab.key))).toEqual(["doc", "diagram", "sheet"]);
   });
 
+  it("opens plans as tabs, but not the list of plans", () => {
+    const tabs = visitTab([], "/plans/launch");
+    expect(tabs).toEqual([{ key: "plan:launch", path: "/plans/launch", title: "Untitled" }]);
+    expect(openTabKind(tabs[0]!.key)).toBe("plan");
+    expect(visitTab(tabs, "/plans")).toBe(tabs);
+  });
+
   it("keeps one tab per sheet and remembers its sheet tab", () => {
     const tabs = visitTab([{ key: "sheet:b", path: "/sheets/b/Q1", title: "Budget" }], "/sheets/b/Q2");
     expect(tabs).toEqual([{ key: "sheet:b", path: "/sheets/b/Q2", title: "Budget" }]);

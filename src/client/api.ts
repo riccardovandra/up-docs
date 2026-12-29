@@ -1,5 +1,5 @@
 import type { EmbedSnapshot } from "../shared/embeds.ts";
-import { PUBLIC_COLLECTIONS, type PublicLink } from "../shared/publicLinks.ts";
+import { PUBLIC_COLLECTIONS, type PublicKind, type PublicLink } from "../shared/publicLinks.ts";
 import type {
   DocMember,
   DocRole,
@@ -87,26 +87,29 @@ let libraryPrefetch: Promise<HomeLibrary> | null = null;
 /** Identifies this page's writes, so the DocRoom echo of our own save is recognisable. */
 export const clientId = crypto.randomUUID();
 
-/** What a share panel lists people for: a doc, a Draw.io diagram or a page. */
+/** What a share panel lists people for. */
 export interface ShareTarget {
-  readonly kind: "doc" | "diagram" | "page" | "sheet";
+  readonly kind: PublicKind | "plan";
   readonly id: string;
 }
 
-const membersPath = (target: ShareTarget) =>
-  `/api/${PUBLIC_COLLECTIONS[target.kind]}/${target.id}/members`;
+/** What can also have a public link; a plan is only for the people on it. */
+export type PublicTarget = ShareTarget & { readonly kind: PublicKind };
 
-const publicLinkPath = (target: ShareTarget) =>
+const membersPath = (target: ShareTarget) =>
+  `/api/${target.kind === "plan" ? "plans" : PUBLIC_COLLECTIONS[target.kind]}/${target.id}/members`;
+
+const publicLinkPath = (target: PublicTarget) =>
   `/api/${PUBLIC_COLLECTIONS[target.kind]}/${target.id}/public-link`;
 
 export const api = {
   /** The item's public link, or null. Owners only, from a browser session. */
-  publicLink: (target: ShareTarget) =>
+  publicLink: (target: PublicTarget) =>
     request<{ link: PublicLink | null }>("GET", publicLinkPath(target)),
   /** Turns the public link on, or replaces it with a new one; the old one stops working. */
-  createPublicLink: (target: ShareTarget) =>
+  createPublicLink: (target: PublicTarget) =>
     request<{ link: PublicLink }>("PUT", publicLinkPath(target)),
-  removePublicLink: (target: ShareTarget) =>
+  removePublicLink: (target: PublicTarget) =>
     request<{ link: null }>("DELETE", publicLinkPath(target)),
   me: () => request<Me>("GET", "/api/me"),
   setName: (name: string) => request<Me>("PATCH", "/api/me", { name }),

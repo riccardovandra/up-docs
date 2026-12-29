@@ -1,6 +1,6 @@
 import { openTabKind, type OpenTab, type OpenTabKind } from "./openTabs.ts";
 
-/** Something the tab palette can open: a doc, diagram or sheet. */
+/** Something the tab palette can open: a doc, diagram, sheet or plan. */
 export interface PaletteTarget {
   readonly key: string;
   readonly path: string;

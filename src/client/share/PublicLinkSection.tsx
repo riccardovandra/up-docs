@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-import type { PublicLink } from "../../shared/publicLinks.ts";
-import { api, ApiError, type ShareTarget } from "../api.ts";
+import type { PublicKind, PublicLink } from "../../shared/publicLinks.ts";
+import { api, ApiError, type PublicTarget } from "../api.ts";
 
 const failure = (cause: unknown) =>
   cause instanceof ApiError && cause.body.error === "session_required"
@@ -9,7 +9,7 @@ const failure = (cause: unknown) =>
     : "That did not work. Try again.";
 
 /** What a visitor sees, and what stays private, per kind of item. */
-const WORDS: Readonly<Record<ShareTarget["kind"], { readonly noun: string; readonly sees: string }>> = {
+const WORDS: Readonly<Record<PublicKind, { readonly noun: string; readonly sees: string }>> = {
   doc: {
     noun: "doc",
     sees: "can read every tab of this doc, without signing in. Comments and people stay private.",
@@ -28,8 +28,11 @@ const WORDS: Readonly<Record<ShareTarget["kind"], { readonly noun: string; reado
   },
 };
 
-/** Kept mounted across Share and Export so both copy the same URL. */
-export function usePublicLink({ kind, id }: ShareTarget, owner: boolean) {
+/** Kept mounted across Share and Export so both copy the same URL. Null: it cannot have one. */
+export function usePublicLink(target: PublicTarget | null, isOwner: boolean) {
+  const kind = target?.kind ?? null;
+  const id = target?.id ?? "";
+  const owner = isOwner && kind !== null;
   const [link, setLink] = useState<PublicLink | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +41,7 @@ export function usePublicLink({ kind, id }: ShareTarget, owner: boolean) {
   useEffect(() => {
     setLink(undefined);
     setError(null);
-    if (!owner) return;
+    if (!owner || kind === null) return;
     let live = true;
     api.publicLink({ kind, id }).then(
       (result) => live && setLink(result.link),
@@ -78,7 +81,7 @@ export function usePublicLink({ kind, id }: ShareTarget, owner: boolean) {
 }
 
 export function PublicLinkSection(props: {
-  readonly target: ShareTarget;
+  readonly target: PublicTarget;
   readonly state: ReturnType<typeof usePublicLink>;
 }) {
   const { kind, id } = props.target;
