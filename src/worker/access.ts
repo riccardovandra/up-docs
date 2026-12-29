@@ -94,6 +94,7 @@ const MEMBER_TABLE_NAMES = [
   "page_members",
   "sheet_members",
   "design_members",
+  "plan_members",
 ] as const;
 
 /** Owners, and anyone with a pending or accepted membership on some doc, diagram, page or sheet. */
@@ -287,12 +288,24 @@ export const designOwnerStatement = (
     )
     .bind(randomId(), input.designId, input.userId, input.userId, input.now);
 
+/** Makes `userId` the owner of a new plan; batch it with the plan's insert. */
+export const planOwnerStatement = (
+  db: D1Database,
+  input: { readonly planId: string; readonly userId: string; readonly now: number },
+) =>
+  db
+    .prepare(
+      `INSERT INTO plan_members (id, plan_id, user_id, email, role, added_by, created_at)
+       VALUES (?, ?, ?, NULL, 'owner', ?, ?)`,
+    )
+    .bind(randomId(), input.planId, input.userId, input.userId, input.now);
+
 /**
- * What a membership list belongs to. Docs, Draw.io diagrams, pages and sheets
+ * What a membership list belongs to. Docs, Draw.io diagrams, pages, sheets and plans
  * are shared the same way: one row per person or pending invite, in a table of their own.
  */
 export type MemberScope = {
-  readonly kind: "doc" | "diagram" | "page" | "sheet";
+  readonly kind: "doc" | "diagram" | "page" | "sheet" | "plan";
   readonly id: string;
 };
 
@@ -301,6 +314,7 @@ const MEMBER_TABLES = {
   diagram: { table: "diagram_members", key: "diagram_id" },
   page: { table: "page_members", key: "page_id" },
   sheet: { table: "sheet_members", key: "sheet_id" },
+  plan: { table: "plan_members", key: "plan_id" },
 } as const;
 
 const docScope = (docId: string): MemberScope => ({ kind: "doc", id: docId });
@@ -310,6 +324,7 @@ export const diagramScope = (diagramId: string): MemberScope => ({
 });
 export const pageScope = (pageId: string): MemberScope => ({ kind: "page", id: pageId });
 export const sheetScope = (sheetId: string): MemberScope => ({ kind: "sheet", id: sheetId });
+export const planScope = (planId: string): MemberScope => ({ kind: "plan", id: planId });
 
 interface MemberRow {
   id: string;
@@ -626,6 +641,12 @@ export async function listPeople(
        SELECT DISTINCT o.user_id, o.email AS pending_email, u.email AS user_email, u.name
        FROM sheet_members o
        JOIN sheet_members me ON me.sheet_id = o.sheet_id AND me.user_id = ?1
+       LEFT JOIN users u ON u.id = o.user_id
+       WHERE o.user_id IS NULL OR o.user_id <> ?1
+       UNION
+       SELECT DISTINCT o.user_id, o.email AS pending_email, u.email AS user_email, u.name
+       FROM plan_members o
+       JOIN plan_members me ON me.plan_id = o.plan_id AND me.user_id = ?1
        LEFT JOIN users u ON u.id = o.user_id
        WHERE o.user_id IS NULL OR o.user_id <> ?1
        LIMIT 500`,

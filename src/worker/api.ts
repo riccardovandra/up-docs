@@ -66,6 +66,7 @@ import {
 import { diagramUrl, MAX_DIAGRAM_COMMENT_LENGTH } from "../shared/diagramComments.ts";
 import { readDrawioLayout } from "../shared/drawioModel.ts";
 import * as PublicLinks from "./publicLinks.ts";
+import type { PublicKind } from "../shared/publicLinks.ts";
 import * as Folders from "./folders.ts";
 import { artifactIdFromLink } from "../shared/claudeArtifacts.ts";
 import * as HtmlPages from "./htmlPages.ts";
@@ -80,6 +81,8 @@ import {
 } from "../shared/htmlPages.ts";
 import { isFolderItemKind } from "../shared/folders.ts";
 import * as Sheets from "./sheets.ts";
+import * as Plans from "./plans.ts";
+import { isPlanId, planPath } from "../shared/plans.ts";
 import {
   DEFAULT_SHEET_TITLE,
   isSheetId,
@@ -347,7 +350,7 @@ async function handleImageUploadLink(
 
 /**
  * `PATCH /api/projects/:id` renames, `POST /api/projects/:id/move-docs` moves
- * every doc, diagram and sheet to `projectId` (null for no project), and `DELETE`
+ * every doc and other item to `projectId` (null for no project), and `DELETE`
  * removes an empty project. A project with docs is never deleted with them.
  */
 async function handleProject(
@@ -385,6 +388,7 @@ async function handleProject(
     await Sheets.moveProjectSheets(deps.db, { from: id, to: projectId });
     await HtmlPages.moveProjectPages(deps.db, { from: id, to: projectId });
     await Designs.moveProjectDesigns(deps.db, { from: id, to: projectId });
+    await Plans.moveProjectPlans(deps.db, { from: id, to: projectId });
     return json({ moved: docIds.length });
   }
   // `{themeId}`: the default theme of the project's diagrams; null falls back to Neutral.
@@ -1174,6 +1178,20 @@ export async function handleApi(
       if (response) return response;
     }
 
+    if (resource === "plans" && id && sub === "members" && segments.length <= 4) {
+      const response = await handleMembers(
+        request,
+        { scope: Access.planScope(id), subId, method, principal },
+        deps,
+      );
+      if (response) return response;
+    }
+
+    if (resource === "plans" && segments.length <= 3) {
+      const response = await Plans.handlePlans(request, { id, sub, url, principal }, deps);
+      if (response) return response;
+    }
+
     if (resource === "diagram-comments" && id && segments.length === 3) {
       const response = await handleDiagramComment(request, { id, sub, principal }, deps);
       if (response) return response;
@@ -1194,6 +1212,8 @@ export async function handleApi(
     if (cause instanceof HtmlPages.PageForbiddenError)
       return json({ error: "forbidden", required: cause.required }, 403);
     if (cause instanceof Sheets.SheetForbiddenError)
+      return json({ error: "forbidden", required: cause.required }, 403);
+    if (cause instanceof Plans.PlanForbiddenError)
       return json({ error: "forbidden", required: cause.required }, 403);
     if (cause instanceof Designs.DesignForbiddenError)
       return json({ error: "forbidden", required: cause.required }, 403);
@@ -2362,7 +2382,7 @@ async function handleComments(
 const MAX_EMAIL_LENGTH = 320;
 
 /** The kind of item a REST collection holds, when its items can have a public link. */
-const publicKindOf = (resource: string | undefined): Access.MemberScope["kind"] | null =>
+const publicKindOf = (resource: string | undefined): PublicKind | null =>
   resource === "docs"
     ? "doc"
     : resource === "diagrams"
@@ -2387,6 +2407,10 @@ async function memberListRole(
   if (scope.kind === "sheet") {
     if (!isSheetId(scope.id)) throw new Docs.NotFoundError("sheet");
     return (await Sheets.requireSheet(deps.db, { sheetId: scope.id, userId, need: "view" })).role;
+  }
+  if (scope.kind === "plan") {
+    if (!isPlanId(scope.id)) throw new Docs.NotFoundError("plan");
+    return Plans.requirePlan(deps.db, { planId: scope.id, userId, minimum: "viewer" });
   }
   if (scope.kind === "page") {
     const { access } = await HtmlPages.requirePage(deps.db, {
@@ -2512,6 +2536,9 @@ export async function inviteToScope(
     const sheet = await Sheets.getSheetMeta(deps.db, scope.id);
     title = sheet.title;
     url = `${deps.publicOrigin}/sheets/${sheet.id}`;
+  } else if (scope.kind === "plan") {
+    title = await Plans.planTitle(deps.db, scope.id);
+    url = `${deps.publicOrigin}${planPath(scope.id)}`;
   } else {
     const diagram = await Diagrams.getDiagram(deps.db, scope.id);
     title = diagram.title;

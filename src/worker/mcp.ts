@@ -39,9 +39,10 @@ export const MAX_INSTRUCTIONS_LENGTH = 3_900;
 
 export const MCP_INSTRUCTIONS = `UP Docs holds living markdown docs, Draw.io diagrams and sheets that the user watches update live.
 Projects are T3 Code projects, identified by key: the git repository (github.com/owner/repo), or title:<name> for a project without a remote. Inside T3 Code, docs_cloud_project gives the current project's key.
-What to make: decide from the user's words before anything else.
+What to make, from the user's words:
 - "A diagram" (a flowchart, map, process or system drawing) on its own: one Draw.io diagram, create_drawio (topic "drawio"). No doc. Hand over its link.
-- A doc, plan or write-up, with or without diagrams: a doc; its diagrams are \`\`\`t3-widget blocks inside it (topic "diagram").
+- Work to do step by step (a plan with tasks to tick): create_plan, edit_plan.
+- A doc or write-up, with or without diagrams: a doc; its diagrams are \`\`\`t3-widget blocks inside it (topic "diagram").
 - A doc with an editable or Draw.io diagram: create_drawio, then paste its block into the doc.
 - A diagram plus a doc that explains it: one Draw.io diagram drawn in sections, and a doc that shows it whole, then one part per section beside its text (topic "diagram_doc").
 - A design (mockup, UI screen, landing page layout): create_design, then run_design_tools in the open editor (topic "design").
@@ -57,7 +58,7 @@ Project facts: create_doc and read_doc return the project's standing facts (tool
 Formats: call format_guide {topic} before you first write one. Malformed blocks are refused with the reason.
 - Diagrams in a doc: \`\`\`t3-widget id=<slug> (topic "diagram"). Existing \`\`\`mermaid blocks keep working; edit them in place, never convert them.
 - Draw.io diagrams (a library of their own, shown in docs whole or one part at a time): list_drawio, read_drawio, create_drawio, update_drawio; big files by link (topic "drawio").
-- Rich tables (status chips, links, per-cell comments): \`\`\`t3-table (topic "table"). Plain markdown tables are fine for static data.
+- Rich tables (status chips, links, per-cell comments): \`\`\`t3-table (topic "table").
 - Images: ![alt](https://...) links are copied in on write; local files go up with prepare_image_upload (topic "image").
 - Videos: \`\`\`t3-video (topic "video"). LinkedIn and X posts: \`\`\`t3-embed (topic "embed").
 - Comments: to address comments, list_comments, make the edits, reply_comment in each thread with what changed, then resolve_comment (topic "comments": anchors on table cells, diagram labels).
