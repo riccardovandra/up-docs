@@ -6,6 +6,8 @@ import type { DesignAgentPort } from "./designAgent.ts";
 import { checkDesignsIn } from "../shared/designBlock.ts";
 import * as HtmlPages from "./htmlPages.ts";
 import * as DesignTools from "./mcpDesigns.ts";
+import * as PlanTools from "./mcpPlans.ts";
+import { planPath } from "../shared/plans.ts";
 import {
   fail,
   McpToolError,
@@ -691,16 +693,21 @@ async function shareTarget(
 ): Promise<{
   readonly scope: Access.MemberScope;
   readonly role: DocRole;
-  readonly noun: "doc" | "diagram" | "page" | "sheet";
+  readonly noun: "doc" | "diagram" | "page" | "sheet" | "plan";
 }> {
-  const given = [args.docId, args.diagramId, args.pageId, args.sheetId].filter(
+  const given = [args.docId, args.diagramId, args.pageId, args.sheetId, args.planId].filter(
     (value) => value !== undefined,
   );
   if (given.length !== 1) {
     fail(
       "invalid_argument",
-      'Pass "docId" for a doc, "diagramId" for a Draw.io diagram, "pageId" for a page, or "sheetId" for a sheet (one of them).',
+      'Pass "docId" for a doc, "diagramId" for a Draw.io diagram, "pageId" for a page, "sheetId" for a sheet, or "planId" for a plan (one of them).',
     );
+  }
+  if (args.planId !== undefined) {
+    const planId = PlanTools.planIdArg(args);
+    const role = await PlanTools.planRole(ctx, planId, "viewer");
+    return { scope: Access.planScope(planId), role, noun: "plan" };
   }
   if (args.sheetId !== undefined) {
     const { sheet, role } = await sheetWith(ctx, sheetIdArg(args), "view");
@@ -1578,7 +1585,7 @@ function editsRefused(refusal: Refusal, revision: number): never {
   );
 }
 
-/** The project a sheet moves to: projectKey/projectId, or noProject: true for none. */
+/** The project a sheet or a plan moves to, or a list is narrowed to: projectKey/projectId, or noProject: true for none. */
 async function sheetMoveTarget(
   ctx: ToolContext,
   args: Args,
@@ -1964,7 +1971,7 @@ export const TOOLS = [
   {
     name: "list_members",
     description:
-      "List the people who can open a doc, a Draw.io diagram (diagramId), a page (pageId) or a sheet (sheetId), and their roles (owner, editor, commenter, viewer). Pending people were invited but have not signed in yet.",
+      "List the people who can open a doc, a Draw.io diagram (diagramId), a page (pageId), a sheet (sheetId) or a plan (planId), and their roles (owner, editor, commenter, viewer). Pending people were invited but have not signed in yet.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1972,13 +1979,14 @@ export const TOOLS = [
         diagramId: { type: "string", description: "A Draw.io diagram's id or link, instead of docId." },
         pageId: { type: "string", description: "A page's id or link, instead of docId." },
         sheetId: { type: "string", description: "A sheet's id or link, instead of docId." },
+        planId: { type: "string", description: "A plan's id or link, instead of docId." },
       },
     },
   },
   {
     name: "share_doc",
     description:
-      "Give a person access to a doc, a Draw.io diagram (diagramId), a page (pageId) or a sheet (sheetId), by email, or change their role. Docs, diagrams, pages and sheets are private until shared. On a diagram, editors change the drawing, commenters comment and viewers see it; on a page, editors upload new versions and everyone else views it; on a sheet, editors change cells and everyone else views it. New people get an email with the link when email is set up; the result says if none was sent. Owner only.",
+      "Give a person access to a doc, a Draw.io diagram (diagramId), a page (pageId), a sheet (sheetId) or a plan (planId), by email, or change their role. All are private until shared. On a diagram, editors change the drawing, commenters comment and viewers see it; on a page, editors upload new versions and everyone else views it; on a sheet, editors change cells and everyone else views it; on a plan, editors change it, commenters add notes and viewers see it. New people get an email with the link when email is set up; the result says if none was sent. Owner only.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1986,6 +1994,7 @@ export const TOOLS = [
         diagramId: { type: "string", description: "A Draw.io diagram's id or link, instead of docId." },
         pageId: { type: "string", description: "A page's id or link, instead of docId." },
         sheetId: { type: "string", description: "A sheet's id or link, instead of docId." },
+        planId: { type: "string", description: "A plan's id or link, instead of docId." },
         email: { type: "string" },
         role: { type: "string", enum: DOC_ROLES },
       },
@@ -1995,7 +2004,7 @@ export const TOOLS = [
   {
     name: "unshare_doc",
     description:
-      "Remove a person's access to a doc, a Draw.io diagram (diagramId), a page (pageId) or a sheet (sheetId). Owner only, except that anyone may remove themselves; each keeps at least one owner.",
+      "Remove a person's access to a doc, a Draw.io diagram (diagramId), a page (pageId), a sheet (sheetId) or a plan (planId). Owner only, except that anyone may remove themselves; each keeps at least one owner.",
     inputSchema: {
       type: "object",
       properties: {
@@ -2003,6 +2012,7 @@ export const TOOLS = [
         diagramId: { type: "string", description: "A Draw.io diagram's id or link, instead of docId." },
         pageId: { type: "string", description: "A page's id or link, instead of docId." },
         sheetId: { type: "string", description: "A sheet's id or link, instead of docId." },
+        planId: { type: "string", description: "A plan's id or link, instead of docId." },
         email: { type: "string" },
       },
       required: ["email"],
@@ -2418,6 +2428,7 @@ export const TOOLS = [
   },
   ...MEMORY_TOOLS,
   ...DesignTools.DESIGN_TOOLS,
+  ...PlanTools.PLAN_TOOLS,
 ] as const;
 
 type ToolName = (typeof TOOLS)[number]["name"];
@@ -3274,6 +3285,8 @@ const handlers: Record<
               ? { docUrl: `${ctx.origin}/d/${target.scope.id}` }
               : target.scope.kind === "page"
                 ? { pageUrl: pageUrl(ctx.origin, target.scope.id) }
+                : target.scope.kind === "plan"
+                  ? { planUrl: `${ctx.origin}${planPath(target.scope.id)}` }
                 : { diagramUrl: drawioUrl(ctx, target.scope.id) }),
           }
         : {}),
@@ -3417,6 +3430,14 @@ const handlers: Record<
   run_design_tools: (args, ctx) => DesignTools.runDesignToolsTool(ctx, args),
   undo_design: (args, ctx) => DesignTools.undoDesignTool(ctx, args),
   export_design: (args, ctx) => DesignTools.exportDesignTool(ctx, args),
+
+  list_plans: async (args, ctx) =>
+    PlanTools.listPlansTool(ctx, await sheetMoveTarget(ctx, args)),
+  create_plan: (args, ctx) =>
+    PlanTools.createPlanTool(ctx, args, () => targetProject(ctx, args)),
+  read_plan: (args, ctx) => PlanTools.readPlanTool(ctx, args),
+  edit_plan: (args, ctx) =>
+    PlanTools.editPlanTool(ctx, args, () => sheetMoveTarget(ctx, args)),
 
   read_drawio: async (args, ctx) => {
     const diagramId = drawioIdArg(args);
