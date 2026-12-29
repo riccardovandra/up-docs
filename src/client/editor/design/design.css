@@ -23,6 +23,7 @@
 
 /* Used in, on the design page. */
 .design-used-in {
+  flex: none;
   position: relative;
 }
 

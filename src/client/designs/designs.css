@@ -48,6 +48,12 @@
   min-width: 0;
 }
 
+/* Buttons keep their one line; the title and the agent line give way instead. */
+.design-page-header .doc-header-actions .button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .design-crumb {
   display: inline-flex;
   align-items: center;
@@ -150,8 +156,29 @@ button.design-title:hover {
   color: var(--muted);
 }
 
-@media (max-width: 640px) {
+/* Narrow headers: only the title shrinks, and the least needed items go, so Delete stays on screen. */
+@media (max-width: 760px) {
   .design-project {
+    display: none;
+  }
+
+  .design-page-header .doc-header-actions {
+    flex: none;
+  }
+
+  .design-agent-status {
+    max-width: 6rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .design-page-header .design-used-in {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .design-agent-status {
     display: none;
   }
 }
