@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { isAdmin } from "../../shared/access.ts";
-import { titleProjectKey } from "../../shared/embed.ts";
 import {
   SEARCH_MAX_QUERY,
   SEARCH_MIN_QUERY,
@@ -48,6 +47,7 @@ import {
   SortIcon,
 } from "../home/icons.tsx";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../home/Menu.tsx";
+import { embedProjectKey, homeScopeKey, rememberHomeScope } from "../home/homeScope.ts";
 import { DocTabs } from "../home/DocTabs.tsx";
 import { AccountMenu } from "../home/AccountMenu.tsx";
 import { TitleDialog } from "../home/TitleDialog.tsx";
@@ -82,6 +82,7 @@ import {
 import { SheetsView } from "../sheets/SheetsView.tsx";
 import { ClaudeArtifacts, useClaudeArtifacts } from "../htmlPages/ClaudeArtifacts.tsx";
 import { PagesView } from "../htmlPages/PagesView.tsx";
+import { PlansView } from "../plans/PlansView.tsx";
 import { DesignsView } from "../designs/DesignsView.tsx";
 import "../home/home.css";
 
@@ -93,9 +94,6 @@ const PROJECT_COLUMN_KEY = "docs-cloud.home.list.project-column";
 
 /** Pins stay on this device: never sent to the server or synced. */
 const PINS_KEY = "docs-cloud.home.pins";
-/** The project pick is remembered separately standalone and inside T3 Code. */
-const scopeKey = (embedded: boolean) =>
-  `docs-cloud.home.project.${embedded ? "embedded" : "standalone"}`;
 
 // Storage can be unavailable (privacy modes, some embeds); the page then just forgets.
 function readStorage(key: string): string | null {
@@ -126,8 +124,7 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
   const admin = isAdmin(userId);
   const embedProject = useEmbedProject();
   const embedded = isEmbedded();
-  const embedKey =
-    embedProject === null ? null : (embedProject.key ?? titleProjectKey(embedProject.name));
+  const embedKey = embedProjectKey(embedProject);
   const localFiles = useLocalFilesAvailable() === true;
   // An app that locks the frame keeps it in its project: no switcher, no other projects.
   const locked = embedProject?.locked === true && embedKey !== null;
@@ -213,7 +210,7 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
     if (locked && embedKey) return { kind: "project", key: embedKey };
     if (picked && picked.embedKey === embedKey) return picked.scope;
     return restoreScope({
-      stored: parseStoredScope(readStorage(scopeKey(embedded))),
+      stored: parseStoredScope(readStorage(homeScopeKey(embedded))),
       embedKey,
       projectKeys: new Set(projects.map((project) => project.key)),
     });
@@ -222,9 +219,9 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
   const chooseScope = useCallback(
     (next: ProjectScope) => {
       setPicked({ embedKey, scope: next });
-      writeStorage(scopeKey(embedded), JSON.stringify({ embedKey, scope: next }));
+      rememberHomeScope(embedKey, next);
     },
-    [embedKey, embedded],
+    [embedKey],
   );
 
   const chooseSort = (next: HomeSort) => {
@@ -439,6 +436,22 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
         projects={library.projects}
         createIn={scopeProject || createsProject ? scopeLabel : "No project"}
         resolveProjectId={createInProject}
+      />
+    ) : kind === "plans" ? (
+      <PlansView
+        scope={scope}
+        scopeLabel={scope.kind === "all" ? null : scopeLabel}
+        projects={library.projects}
+        createIn={scopeProject || createsProject ? scopeLabel : "No project"}
+        resolveProjectId={createInProject}
+        {...(locked
+          ? {}
+          : {
+              onOpenProject: (key: string) => {
+                chooseScope({ kind: "project", key });
+                navigate("/");
+              },
+            })}
       />
     ) : kind === "pages" ? (
       <PagesView
@@ -749,8 +762,8 @@ export function LibraryPage(props: { readonly kind?: LibraryKind }) {
         projectName={scopeLabel}
         admin={admin}
       >
-        {/* Designs are not filed in folders (yet): no folder sidebar. */}
-        {kind === "designs" ? body : <FolderLayout kind={folderKind}>{body}</FolderLayout>}
+        {/* Designs and plans are not filed in folders (yet): no folder sidebar. */}
+        {kind === "designs" || kind === "plans" ? body : <FolderLayout kind={folderKind}>{body}</FolderLayout>}
       </FolderProvider>
     </main>
   );

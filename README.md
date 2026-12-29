@@ -88,6 +88,15 @@ The library has a Docs and Diagrams switch. A diagram is a [Draw.io](https://www
 - Two people saving the same diagram do not overwrite each other silently: the second save is told, and chooses to overwrite or to reload.
 - A diagram whose picture is missing or out of date is drawn again by the next browser that shows it to someone who manages it.
 
+### Plans
+
+The library's Plans tab keeps plans you work through: one goal that can be finished, a "done when", and small tasks in groups ordered by what blocks what. Opening a task shows what it is, how it fits in the whole plan, which tasks it needs or serves, and its notes. "How it fits" draws the same links across all groups.
+
+- Everything is edited where it stands, saves on its own, and can be undone (the last 30 changes, a person's or an agent's).
+- Nothing is a status to keep up: progress, the next task and what waits for what follow from the ticks. A habit is done once it was kept on as many days as it asks (10 unless changed).
+- Agents use `list_plans`, `create_plan`, `read_plan` and `edit_plan`. A question asked on a task waits there until an agent next reads the plan.
+- Plans are shared like docs, without public links. A doc of type "plan" is still a doc.
+
 ### Designs
 
 The library's Designs tab keeps designs made in [OpenPencil](https://github.com/open-pencil/open-pencil), a Figma-like editor (through a fork pinned in `designer.lock.json`). "New design" opens the editor below an UP Docs header; it saves on its own a moment after each change, and the card shows a picture of the design's current page.

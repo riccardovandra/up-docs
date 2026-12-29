@@ -8,8 +8,9 @@ import {
 } from "../../shared/access.ts";
 import { diagramPath } from "../../shared/drawio.ts";
 import { pagePath } from "../../shared/htmlPages.ts";
+import { PLANS_PATH, planPath } from "../../shared/plans.ts";
 import { PUBLIC_ORIGIN_META } from "../../shared/embed.ts";
-import { api, ApiError, type ShareTarget } from "../api.ts";
+import { api, ApiError, type PublicTarget, type ShareTarget } from "../api.ts";
 import { useMe } from "../me.ts";
 import { forgetTab, leaveDoc } from "../openTabs.ts";
 import { docPath, navigate } from "../router.ts";
@@ -48,7 +49,9 @@ const targetUrl = (target: ShareTarget) =>
           ? pagePath(target.id)
           : target.kind === "sheet"
             ? sheetPath(target.id)
-            : diagramPath(target.id)
+            : target.kind === "plan"
+              ? planPath(target.id)
+              : diagramPath(target.id)
       }`;
 
 const errorCode = (cause: unknown) => (cause instanceof ApiError ? cause.body.error : undefined);
@@ -58,7 +61,7 @@ const FOCUSABLE = "button:not([disabled]), input:not([disabled]), [href], [tabin
 type Person = Pick<UserSummary, "name" | "email">;
 
 /**
- * The Share popover for a doc or a Draw.io diagram. Mounted only while open,
+ * The Share popover for a doc, diagram, page, sheet or plan. Mounted only while open,
  * so members load each time it opens. Only a doc has the Export segment.
  */
 export function ShareDialog(props: {
@@ -96,7 +99,8 @@ export function ShareDialog(props: {
 
   // The caller's own row is the truth once loaded: they may have just changed it.
   const callerRole = members?.find((member) => member.user?.id === meId)?.role ?? props.role;
-  const publicState = usePublicLink(target, callerRole === "owner");
+  const publicTarget: PublicTarget | null = kind === "plan" ? null : { kind, id };
+  const publicState = usePublicLink(publicTarget, callerRole === "owner");
   const destination = shareDestination(targetUrl(target), publicState.link, publicState.busy);
   useEffect(() => {
     if (!feedback?.ok) return;
@@ -218,6 +222,9 @@ export function ShareDialog(props: {
         else if (kind === "sheet") {
           forgetTab(`sheet:${target.id}`);
           navigate(SHEETS_PATH, { replace: true });
+        } else if (kind === "plan") {
+          forgetTab(`plan:${target.id}`);
+          navigate(PLANS_PATH, { replace: true });
         } else {
           forgetTab(`diagram:${target.id}`);
           navigate("/diagrams", { replace: true });
@@ -453,7 +460,7 @@ export function ShareDialog(props: {
               ))}
             </ul>
           )}
-          {callerRole === "owner" ? <PublicLinkSection target={target} state={publicState} /> : null}
+          {callerRole === "owner" && publicTarget ? <PublicLinkSection target={publicTarget} state={publicState} /> : null}
         </>
       )}
 

@@ -14,6 +14,7 @@ import {
   unpinOpenTab,
   type OpenTab,
 } from "./openTabs.ts";
+import { PlanIcon } from "./plans/PlanIcon.tsx";
 import { SheetIcon } from "./sheets/SheetIcon.tsx";
 import { TabPalette } from "./TabPalette.tsx";
 import { isLibraryRoute, navigate, parseRoute, subscribePathname, type Route } from "./router.ts";
@@ -29,6 +30,7 @@ function TabIcon(props: { readonly tabKey: string }) {
   const kind = openTabKind(props.tabKey);
   if (kind === "diagram") return <DiagramIcon size={14} />;
   if (kind === "sheet") return <SheetIcon size={14} />;
+  if (kind === "plan") return <PlanIcon size={14} />;
   return <DocIcon size={14} />;
 }
 
@@ -40,7 +42,7 @@ interface TabMenu {
 
 /**
  * Home, then pinned tabs (the same in every project, shown by their initials),
- * then one tab per open doc, diagram or sheet, then + to open anything.
+ * then one tab per open doc, diagram, sheet or plan, then + to open anything.
  * Right-click a tab to pin, unpin or close it; Cmd/Ctrl+T opens the palette.
  */
 export function OpenTabsStrip(props: {
@@ -189,7 +191,7 @@ export function OpenTabsStrip(props: {
 }
 
 /**
- * Every doc, diagram and sheet visited, however it was reached, gets a tab.
+ * Every doc, diagram, sheet and plan visited, however it was reached, gets a tab.
  * Cmd/Ctrl-click on a link to one opens it in a background tab, as a browser would.
  */
 export function startOpenTabs(): void {

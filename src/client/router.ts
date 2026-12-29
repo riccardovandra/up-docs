@@ -20,6 +20,10 @@ export type Route =
   | { readonly name: "designs" }
   /** One design's own page, with the editor. */
   | { readonly name: "design"; readonly designId: string }
+  /** The library's Plans view. */
+  | { readonly name: "plans" }
+  /** One plan's own page. */
+  | { readonly name: "plan"; readonly planId: string }
   | { readonly name: "doc"; readonly docId: string; readonly tabId: string | null }
   | { readonly name: "settings" }
   /** A T3 Code project file, by its workspace-relative path (`/local/docs/plan.md`). */
@@ -37,6 +41,7 @@ export function parseRoute(pathname: string): Route {
   if (first === "designs") {
     return docId ? { name: "design", designId: docId } : { name: "designs" };
   }
+  if (first === "plans") return docId ? { name: "plan", planId: docId } : { name: "plans" };
   if (first === "sheets") {
     return docId
       ? { name: "sheet", sheetId: docId, tabId: tabId ? decodeURIComponent(tabId) : null }
@@ -64,14 +69,15 @@ export function navigate(path: string, options: { replace?: boolean } = {}): voi
   for (const listener of listeners) listener();
 }
 
-/** The home page's views: one library page shows docs, diagrams, sheets, pages or designs. */
+/** The home page's views: one library page shows docs, diagrams, sheets, pages, designs or plans. */
 export const isLibraryRoute = (route: Route) =>
   route.name === "library" ||
   route.name === "diagrams" ||
   route.name === "sheets" ||
   route.name === "pages" ||
   route.name === "artifacts" ||
-  route.name === "designs";
+  route.name === "designs" ||
+  route.name === "plans";
 
 export function usePathname(): string {
   return useSyncExternalStore(subscribePathname, () => window.location.pathname);

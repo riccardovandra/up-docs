@@ -5,6 +5,7 @@ export function TitleDialog(props: {
   readonly heading: string;
   readonly detail: string | null;
   readonly initial: string;
+  readonly placeholder?: string;
   readonly submitLabel: string;
   readonly onSubmit: (title: string) => Promise<void>;
   readonly onClose: () => void;
@@ -47,7 +48,7 @@ export function TitleDialog(props: {
         <input
           autoFocus
           aria-label="Title"
-          placeholder="Untitled doc"
+          placeholder={props.placeholder ?? "Untitled doc"}
           maxLength={200}
           value={title}
           onFocus={(event) => event.currentTarget.select()}

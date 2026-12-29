@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
+import { planPath } from "../shared/plans.ts";
 import { api } from "./api.ts";
 import { diagramsApi } from "./diagrams/diagramsApi.ts";
 import { useEmbedProject } from "./embedContext.ts";
 import { DiagramIcon, DocIcon, PlusIcon, SearchIcon } from "./home/icons.tsx";
 import { rememberTab, type OpenTab, type OpenTabKind } from "./openTabs.ts";
+import { PlanIcon } from "./plans/PlanIcon.tsx";
+import { plansApi } from "./plans/plansApi.ts";
 import { docPath, navigate } from "./router.ts";
 import { SheetIcon } from "./sheets/SheetIcon.tsx";
 import { sheetPath, sheetsApi } from "./sheets/sheetsApi.ts";
@@ -13,18 +16,20 @@ import { paletteEntries, type PaletteTarget } from "./tabPalette.ts";
 function KindIcon(props: { readonly kind: OpenTabKind }) {
   if (props.kind === "diagram") return <DiagramIcon size={15} />;
   if (props.kind === "sheet") return <SheetIcon size={15} />;
+  if (props.kind === "plan") return <PlanIcon size={15} />;
   return <DocIcon size={15} />;
 }
 
-/** Every doc, diagram and sheet the person can open, from every project. */
+/** Every doc, diagram, sheet and plan the person can open, from every project. */
 async function loadTargets(projectKey: string | null): Promise<{
   readonly targets: ReadonlyArray<PaletteTarget>;
   readonly projectId: string | null;
 }> {
-  const [library, diagrams, sheets] = await Promise.allSettled([
+  const [library, diagrams, sheets, plans] = await Promise.allSettled([
     api.library(),
     diagramsApi.list(),
     sheetsApi.list(),
+    plansApi.list(),
   ]);
   const projects = library.status === "fulfilled" ? library.value.projects : [];
   const names = new Map(projects.map((project) => [project.id, project.name]));
@@ -56,6 +61,9 @@ async function loadTargets(projectKey: string | null): Promise<{
       ),
       ...(sheets.status === "fulfilled" ? sheets.value : []).map((sheet) =>
         target("sheet", sheet.id, sheetPath(sheet.id), sheet.title, sheet.projectId),
+      ),
+      ...(plans.status === "fulfilled" ? plans.value : []).map((plan) =>
+        target("plan", plan.id, planPath(plan.id), plan.title, plan.projectId),
       ),
     ],
   };
@@ -167,7 +175,7 @@ export function TabPalette(props: {
             aria-expanded="true"
             aria-controls="tab-palette-list"
             aria-activedescendant={`tab-palette-${active}`}
-            placeholder="Open a doc, diagram or sheet…"
+            placeholder="Open a doc, diagram, sheet or plan…"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);

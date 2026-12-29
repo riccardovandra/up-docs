@@ -27,6 +27,8 @@ const loadPageViewer = () => import("./htmlPages/PageViewer.tsx");
 const PageViewer = lazy(() => loadPageViewer().then((module) => ({ default: module.PageViewer })));
 const loadDesignPage = () => import("./designs/DesignPage.tsx");
 const DesignPage = lazy(() => loadDesignPage().then((module) => ({ default: module.DesignPage })));
+const loadPlanPage = () => import("./plans/PlanPage.tsx");
+const PlanPage = lazy(() => loadPlanPage().then((module) => ({ default: module.PlanPage })));
 const loadSettingsPage = () => import("./pages/SettingsPage.tsx");
 const SettingsPage = lazy(() =>
   loadSettingsPage().then((module) => ({ default: module.SettingsPage })),
@@ -58,6 +60,7 @@ export function App() {
     if (first === "diagram") void loadDiagramPage();
     if (first === "sheet") void loadSheetPage();
     if (first === "design") void loadDesignPage();
+    if (first === "plan") void loadPlanPage();
     if (first === "local") void loadLocalDocPage();
     if (first === "settings") void loadSettingsPage();
     api
@@ -89,7 +92,8 @@ export function App() {
             route.name === "sheets" ||
             route.name === "pages" ||
             route.name === "artifacts" ||
-            route.name === "designs"
+            route.name === "designs" ||
+            route.name === "plans"
               ? route.name
               : "docs"
           }
@@ -108,6 +112,7 @@ export function App() {
         {route.name === "design" ? (
           <DesignPage key={route.designId} designId={route.designId} />
         ) : null}
+        {route.name === "plan" ? <PlanPage key={route.planId} planId={route.planId} /> : null}
         {route.name === "sheet" ? (
           <SheetPage key={route.sheetId} sheetId={route.sheetId} tabId={route.tabId} />
         ) : null}

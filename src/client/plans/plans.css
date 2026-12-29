@@ -1,0 +1,872 @@
+/*
+ * Plans: the list of plans in the library, and one plan's page (its list, an
+ * open task, and "How it fits"). Colours are the variables documented at the
+ * top of styles.css. A row's controls show on hover and focus; where there is
+ * no hover, they always show.
+ */
+
+/* ---- the library's list ---- */
+
+.plans-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 1.5rem 0 0.75rem;
+}
+
+.plans-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.plans-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.plans-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) 6rem 2rem;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.plans-title {
+  padding: 0.6rem 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plans-title:hover {
+  color: var(--accent);
+}
+
+.plans-project,
+.plans-progress {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plans-project .link-button:hover {
+  text-decoration: underline;
+}
+
+.plans-progress {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.plans-row.finished .plans-title {
+  color: var(--muted);
+}
+
+/* ---- one plan ---- */
+
+.plan-page {
+  max-width: 54rem;
+  margin: 0 auto;
+  padding: 1.15rem 2.25rem 6rem;
+}
+
+.plan-page.wide {
+  max-width: 82rem;
+}
+
+.plan-page :is(h1, h2, h3, h4, h5) {
+  margin: 0;
+  font-family: var(--font-sans);
+}
+
+/* Stays in view: it says whether changes are saved, and takes them back. */
+.plan-top {
+  position: sticky;
+  top: var(--open-tabs-height);
+  z-index: 5;
+  padding-block: 0.6rem;
+  background: var(--bg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.15rem;
+}
+
+.plan-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.plan-saving {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.link-button.plan-undo {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.plan-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.plan-switch button {
+  padding: 0.25rem 0.7rem;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.plan-switch button[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.plan-name {
+  display: flex;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.plan-project {
+  white-space: pre-wrap;
+}
+
+.plan-project a {
+  text-decoration: none;
+}
+
+.plan-project a:hover {
+  text-decoration: underline;
+}
+
+.plan-head h1 {
+  margin: 0.1rem 0 0.15rem;
+  font-size: 1.85rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.plan-done-when {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.plan-done-when > span {
+  flex: none;
+}
+
+.plan-done-when > :last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.plan-done-when > textarea.plan-box {
+  flex: 1;
+}
+
+.plan-progress {
+  display: flex;
+  gap: 4px;
+  margin-top: 1.1rem;
+}
+
+.plan-progress > span {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.plan-progress > span > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* ---- text edited in place ---- */
+
+.plan-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.plan-text.editable {
+  border-radius: 4px;
+  cursor: text;
+}
+
+.plan-text.empty {
+  color: var(--text-subtle);
+}
+
+.plan-text.editable:focus-visible,
+.plan-page button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.plan-box {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  letter-spacing: inherit;
+  resize: none;
+}
+
+.plan-link {
+  color: var(--accent);
+}
+
+/* ---- groups and rows ---- */
+
+.plan-group {
+  margin-top: 1.35rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--border);
+}
+
+.plan-group-head {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+}
+
+.plan-number {
+  flex: none;
+  width: 1.75rem;
+  color: var(--muted);
+  font-size: 1.2rem;
+  font-weight: 400;
+}
+
+.plan-group-head h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.2rem;
+}
+
+.plan-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.4rem;
+  padding: 0.35rem 0.25rem 0.35rem 1.75rem;
+  border-radius: 8px;
+}
+
+.plan-row:hover,
+.plan-row:focus-within {
+  background: var(--hover);
+}
+
+.plan-row.uses {
+  background: var(--selected);
+}
+
+.plan-row:has(> .plan-box) {
+  background: var(--surface);
+  outline: 2px solid var(--accent);
+}
+
+.plan-row > .plan-box {
+  flex: 1;
+  outline: none;
+}
+
+.plan-row > .plan-text {
+  flex: 0 1 auto;
+}
+
+.plan-row.dragged {
+  opacity: 0.4;
+}
+
+.plan-row.done > .plan-text {
+  color: var(--muted);
+}
+
+.plan-row > :is(.plan-mark, .plan-days, .home-menu-wrap, .plan-open) {
+  flex: none;
+}
+
+/* The first thing after the text takes the free space before it. */
+.plan-row > .plan-text + * {
+  margin-left: auto;
+}
+
+.plan-mark {
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.plan-days {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-tick {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+.plan-tick.habit {
+  border-radius: 50%;
+}
+
+.plan-tick[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.plan-tick:disabled {
+  cursor: default;
+}
+
+.plan-handle,
+.plan-more,
+.plan-open {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.plan-more:hover,
+.plan-open:hover,
+.plan-more[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.plan-row > .home-menu-wrap + .plan-open {
+  margin-left: -0.5rem;
+}
+
+.plan-handle {
+  position: absolute;
+  left: 0;
+  width: 1.5rem;
+  cursor: grab;
+  touch-action: none;
+}
+
+.plan-list.dragging,
+.plan-list.dragging * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+@media (hover: hover) {
+  .plan-row:not(:hover, :focus-within) :is(.plan-handle, .plan-more),
+  .plan-group-head:not(:hover, :focus-within) .plan-more {
+    opacity: 0;
+  }
+}
+
+.plan-drop {
+  height: 2px;
+  margin: -1px 0;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+.plan-add {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.4rem;
+  padding: 0.35rem 0.25rem 0.35rem 1.75rem;
+  color: var(--muted);
+}
+
+.plan-add.open {
+  border-radius: 8px;
+  outline: 2px solid var(--accent);
+}
+
+.plan-add .plan-box {
+  outline: none;
+}
+
+.plan-add-plus {
+  flex: none;
+  width: 18px;
+  text-align: center;
+}
+
+.plan-add-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.plan-add-button:hover {
+  color: var(--text);
+}
+
+.plan-add.group {
+  gap: 0.6rem;
+  padding-left: 0.1rem;
+  font-size: 1.2rem;
+}
+
+.plan-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem 1.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.9rem;
+}
+
+.plan-ask p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+/* ---- an open task ---- */
+
+.plan-card {
+  margin: 0.4rem 0;
+  padding: 1.25rem 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.plan-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.plan-card-head .plan-tick {
+  margin-top: 0.3rem;
+}
+
+.plan-card-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.15rem;
+}
+
+.plan-card-close {
+  flex: none;
+  margin-top: 0.15rem;
+  font-size: 0.9rem;
+}
+
+.plan-card-part {
+  margin-top: 1.1rem;
+}
+
+.plan-card h4 {
+  margin-bottom: 0.15rem;
+  font-size: 1rem;
+}
+
+.plan-card h5 {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.plan-card-part > p {
+  margin: 0;
+}
+
+.plan-fit-rows,
+.plan-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-fit-row {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1.3fr) minmax(0, 1.7fr);
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.plan-fit-rows .plan-fit-row:first-child {
+  margin-top: 0.3rem;
+}
+
+.plan-fit-group,
+.plan-fit-why {
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.plan-fit-task {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-fit-task:hover {
+  text-decoration: underline;
+}
+
+.plan-fit-task.done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.link-button.plan-card-more {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.plan-needs {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.plan-needs legend {
+  padding: 0 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.plan-needs-group {
+  margin-bottom: 0.75rem;
+}
+
+.plan-needs-name {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.plan-needs label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.15rem 0;
+  cursor: pointer;
+}
+
+.plan-needs label.disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.plan-habit-target {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.plan-habit-days.editable {
+  padding: 0 0.35rem;
+  border-bottom: 1px dashed var(--muted);
+  border-radius: 0;
+}
+
+.plan-habit-days.plan-box {
+  width: 3rem;
+}
+
+.plan-notes li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.2rem 0;
+}
+
+.plan-note-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.plan-note-by {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.plan-note-remove {
+  flex: none;
+  font-size: 0.85rem;
+}
+
+@media (hover: hover) {
+  .plan-notes li:not(:hover, :focus-within) .plan-note-remove {
+    opacity: 0;
+  }
+}
+
+.plan-note-add {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.4rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.plan-note-add:focus-within {
+  border-color: var(--accent);
+}
+
+.plan-note-add .plan-box {
+  flex: 1;
+  outline: none;
+}
+
+.plan-box::placeholder {
+  color: var(--text-subtle);
+}
+
+.plan-note-send {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.plan-note-send:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* ---- how it fits ---- */
+
+.plan-map-scroll {
+  margin: 1.5rem -1.5rem 0;
+  overflow-x: auto;
+}
+
+.plan-map {
+  position: relative;
+}
+
+.plan-map svg {
+  position: absolute;
+  inset: 0;
+}
+
+.plan-map path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.75;
+}
+
+.plan-map h2 {
+  position: absolute;
+  top: 0;
+  overflow: hidden;
+  font-size: 1.1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-map h2 .plan-number {
+  font-size: inherit;
+}
+
+.plan-map-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-map-card:hover {
+  border-color: var(--muted);
+}
+
+.plan-map-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.plan-map-label {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-map-card:has(.plan-map-label) .plan-map-text {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-map-card.done {
+  color: var(--muted);
+}
+
+.plan-map-card.linked {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+
+.plan-map-card.chosen {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.plan-map-card.chosen .plan-map-label {
+  color: inherit;
+}
+
+.plan-map-about {
+  max-width: 46rem;
+  margin-top: 1.75rem;
+}
+
+.plan-map-about h3 {
+  font-size: 1.05rem;
+}
+
+.plan-map-about p {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.link-button.plan-map-open {
+  margin-top: 0.5rem;
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .plan-page {
+    padding: 0.4rem 1rem 5rem;
+  }
+
+  .plan-head h1 {
+    font-size: 1.5rem;
+  }
+
+  .plan-card {
+    padding: 1rem;
+  }
+
+  .plan-fit-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .plan-map-scroll {
+    margin-inline: -1rem;
+  }
+
+  .plans-row {
+    grid-template-columns: minmax(0, 1fr) auto 2rem;
+    gap: 0 0.75rem;
+  }
+
+  .plans-title {
+    padding-bottom: 0;
+  }
+
+  .plans-project {
+    grid-row: 2;
+    padding-bottom: 0.5rem;
+  }
+}
