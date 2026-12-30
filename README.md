@@ -97,6 +97,17 @@ The library's Plans tab keeps plans you work through: one goal that can be finis
 - Agents use `list_plans`, `create_plan`, `read_plan` and `edit_plan`. A question asked on a task waits there until an agent next reads the plan.
 - Plans are shared like docs, without public links. A doc of type "plan" is still a doc.
 
+### Editing a sheet by link
+
+A sheet's public link is view only. Its owner can set it to "Can edit" in Share. Anyone who opens the link can then press Edit, confirm an email address with a code, and change the sheet. This needs email to be set up.
+
+- Only an owner can turn it on, and only signed in from the browser, never with an API token.
+- The link never gives an API token access, so agents can edit only where their person was added by name.
+- A link editor can change cells and formats and add rows, columns and tabs. They cannot delete ones that hold content, sort, rename or share. They reach nothing else in the app.
+- Limits per person are 60 changes and 1,000 cells a minute, and 5,000 cells a day. All link editors of a sheet together change at most 20,000 cells a day. They are in `src/shared/sheetLinks.ts`.
+- Resetting the link, turning it off or setting it to view ends everyone's access at once. "Remove" in Share ends one address's access for good. The same person could join with another address, so reset the link if they do.
+- "Earlier versions" on the sheet restores the whole sheet. A version is saved before edits by link and by agents, at most every 10 minutes, and before a newcomer's first edit. All are kept for a day, then one a day for 30 days.
+
 ### Designs
 
 The library's Designs tab keeps designs made in [OpenPencil](https://github.com/open-pencil/open-pencil), a Figma-like editor (through a fork pinned in `designer.lock.json`). "New design" opens the editor below an UP Docs header; it saves on its own a moment after each change, and the card shows a picture of the design's current page.

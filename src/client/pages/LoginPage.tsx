@@ -12,7 +12,12 @@ const PASSWORD_ERROR_TEXT: Readonly<Record<string, string>> = {
     "Password sign-in is off. Set the ADMIN_PASSWORD secret to at least 12 characters.",
 };
 
-export function LoginPage(props: { readonly onSignedIn: (me: Me) => void }) {
+export function LoginPage(props: {
+  readonly onSignedIn: (me: Me) => void;
+  /** An edit link's token: any address may confirm itself, and the admin password is not offered. */
+  readonly link?: string;
+}) {
+  const { link } = props;
   const [config, setConfig] = useState<Config | null>(null);
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
@@ -52,7 +57,7 @@ export function LoginPage(props: { readonly onSignedIn: (me: Me) => void }) {
     setBusy(true);
     setError(null);
     try {
-      await api.requestCode(email);
+      await api.requestCode(email, link);
       setStep("code");
     } catch {
       setError("Could not send a code. Try again.");
@@ -66,7 +71,7 @@ export function LoginPage(props: { readonly onSignedIn: (me: Me) => void }) {
     setBusy(true);
     setError(null);
     try {
-      await api.verifyCode(email, code);
+      await api.verifyCode(email, code, link);
       props.onSignedIn(await api.me());
     } catch {
       setError("That code is not valid. Check it or request a new one.");
@@ -77,8 +82,8 @@ export function LoginPage(props: { readonly onSignedIn: (me: Me) => void }) {
 
   return (
     <main className="login">
-      <h1>UP Docs</h1>
-      {config?.passwordEnabled && step === "email" ? (
+      <h1>{link ? "Edit this sheet" : "UP Docs"}</h1>
+      {!link && config?.passwordEnabled && step === "email" ? (
         <form onSubmit={submitPassword} className="stack">
           <p className="muted">Admin? Sign in with the password set during deploy.</p>
           <label htmlFor="password">Admin password</label>
@@ -99,14 +104,18 @@ export function LoginPage(props: { readonly onSignedIn: (me: Me) => void }) {
       {config?.emailEnabled ? (
         step === "email" ? (
           <form onSubmit={submitEmail} className="stack">
-            <p className="muted">Sign in with the email a doc was shared with.</p>
+            <p className="muted">
+              {link
+                ? "Confirm your email to edit. The owner sees your address."
+                : "Sign in with the email a doc was shared with."}
+            </p>
             <label htmlFor="email">Email</label>
             <input
               id="email"
               type="email"
               autoComplete="email"
               required
-              autoFocus={!config.passwordEnabled}
+              autoFocus={!!link || !config.passwordEnabled}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
             />
@@ -116,7 +125,11 @@ export function LoginPage(props: { readonly onSignedIn: (me: Me) => void }) {
           </form>
         ) : (
           <form onSubmit={submitCode} className="stack">
-            <p className="muted">If {email} has access, a 6-digit code is on its way.</p>
+            <p className="muted">
+              {link
+                ? `A 6-digit code is on its way to ${email}. If it does not arrive, try again later.`
+                : `If ${email} has access, a 6-digit code is on its way.`}
+            </p>
             <label htmlFor="code">Code</label>
             <input
               id="code"
@@ -137,14 +150,14 @@ export function LoginPage(props: { readonly onSignedIn: (me: Me) => void }) {
           </form>
         )
       ) : null}
-      {config && !config.passwordEnabled ? (
+      {!link && config && !config.passwordEnabled ? (
         <p className="muted">
           {config.emailEnabled
             ? "Admin password sign-in is off. To turn it on, set the ADMIN_PASSWORD secret to at least 12 characters."
             : "Sign-in is not set up yet. Set the ADMIN_PASSWORD secret to at least 12 characters, then reload this page."}
         </p>
       ) : null}
-      {config?.passwordEnabled && !config.emailEnabled ? (
+      {!link && config?.passwordEnabled && !config.emailEnabled ? (
         <p className="muted">
           Email sign-in is off, so only the admin can sign in. Set the RESEND_API_KEY secret to turn
           it on.

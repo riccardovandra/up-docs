@@ -56,13 +56,15 @@ export async function getPublicLink(
   publicOrigin: string,
 ): Promise<PublicLink | null> {
   const row = await db
-    .prepare(`SELECT token, created_at FROM public_links WHERE ${COLUMNS[target.kind]} = ?`)
+    .prepare(`SELECT token, created_at, access FROM public_links WHERE ${COLUMNS[target.kind]} = ?`)
     .bind(target.id)
-    .first<{ token: string; created_at: number }>();
-  return row ? toLink(row.token, row.created_at, publicOrigin) : null;
+    .first<{ token: string; created_at: number; access: PublicLink["access"] }>();
+  return row
+    ? { ...toLink(row.token, row.created_at, publicOrigin), access: row.access }
+    : null;
 }
 
-/** Turns the link on with a new token; an earlier link for the item stops working. */
+/** Turns the link on, view only, with a new token; an earlier link for the item stops working. */
 export async function createPublicLink(
   db: D1Database,
   input: {
@@ -122,6 +124,7 @@ const toLink = (token: string, createdAt: number, publicOrigin: string): PublicL
   token,
   url: `${publicOrigin}${publicDocPath(token)}`,
   createdAt,
+  access: "view",
 });
 
 /** The item a token opens, or null for a malformed, unknown or revoked token. */
@@ -196,8 +199,17 @@ export async function publicDiagram(db: D1Database, diagramId: string): Promise<
 
 /** A linked sheet: its title, tabs and cells, never who made or changed it. */
 export async function publicSheet(db: D1Database, sheetId: string): Promise<PublicSheet> {
-  const { sheet, records } = await Sheets.loadSheet(db, sheetId);
-  return { kind: "sheet", title: sheet.title, updatedAt: sheet.updatedAt, records };
+  const [{ sheet, records }, link] = await Promise.all([
+    Sheets.loadSheet(db, sheetId),
+    getPublicLink(db, { kind: "sheet", id: sheetId }, ""),
+  ]);
+  return {
+    kind: "sheet",
+    title: sheet.title,
+    updatedAt: sheet.updatedAt,
+    records,
+    access: link?.access ?? "view",
+  };
 }
 
 /** A linked page: its title and latest version, never who made it or where it lives. */

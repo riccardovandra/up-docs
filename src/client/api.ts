@@ -109,6 +109,9 @@ export const api = {
   /** Turns the public link on, or replaces it with a new one; the old one stops working. */
   createPublicLink: (target: PublicTarget) =>
     request<{ link: PublicLink }>("PUT", publicLinkPath(target)),
+  /** Sheets only: what anyone with the link may do. */
+  setPublicLinkAccess: (target: PublicTarget, access: PublicLink["access"]) =>
+    request<{ link: PublicLink | null }>("PATCH", publicLinkPath(target), { access }),
   removePublicLink: (target: PublicTarget) =>
     request<{ link: null }>("DELETE", publicLinkPath(target)),
   me: () => request<Me>("GET", "/api/me"),
@@ -126,10 +129,10 @@ export const api = {
     ),
   signInWithPassword: (password: string) =>
     request<{ email: string }>("POST", "/api/auth/password", { password }),
-  requestCode: (email: string) =>
-    request<{ ok: true }>("POST", "/api/auth/request-code", { email }),
-  verifyCode: (email: string, code: string) =>
-    request<{ email: string }>("POST", "/api/auth/verify", { email, code }),
+  requestCode: (email: string, link?: string) =>
+    request<{ ok: true }>("POST", "/api/auth/request-code", { email, link }),
+  verifyCode: (email: string, code: string, link?: string) =>
+    request<{ email: string }>("POST", "/api/auth/verify", { email, code, link }),
   logout: () => request<{ ok: true }>("POST", "/api/auth/logout", {}),
   /** Starts the library request before the page asks; the next `library()` takes it. */
   prefetchLibrary: () => {

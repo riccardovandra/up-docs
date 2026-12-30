@@ -80,6 +80,7 @@ import {
   pageUrl,
 } from "../shared/htmlPages.ts";
 import { isFolderItemKind } from "../shared/folders.ts";
+import * as SheetLinks from "./sheetLinks.ts";
 import * as Sheets from "./sheets.ts";
 import * as Plans from "./plans.ts";
 import { isPlanId, planPath } from "../shared/plans.ts";
@@ -447,6 +448,11 @@ export async function handleApi(
     return sharingResponse(request, deps, principal?.userId ?? "", now);
   }
   if (!principal) return error(401, "unauthorized");
+  // Someone known only through an edit link reaches the sheets it opened, nothing else.
+  const linkGuest = await SheetLinks.isLinkGuest(deps.db, principal.userId);
+  if (linkGuest && !(principal.kind === "session" && isGuestRoute(path, method))) {
+    return error(403, "link_guest");
+  }
   const need = (docId: string, role: DocRole) =>
     Access.requireDocRole(deps.db, docId, principal.userId, role);
 
@@ -485,7 +491,7 @@ export async function handleApi(
     if (!isSheetId(id)) return error(404, "not_found");
     try {
       // Viewers connect too: the socket only carries what others change and who is here.
-      await Sheets.requireSheet(deps.db, { sheetId: id, userId: principal.userId, need: "view" });
+      await Sheets.requireSheet(deps.db, { sheetId: id, userId: principal.userId, need: "view", orLink: principal.kind === "session" });
     } catch (cause) {
       if (cause instanceof Docs.NotFoundError) return error(404, "not_found");
       throw cause;
@@ -509,7 +515,10 @@ export async function handleApi(
       return await memoryResponse(request, deps, principal.userId, now);
     }
     if (path === "/api/me" && method === "GET") {
-      return json(await Access.getMe(deps.db, principal.userId, deps.owners));
+      return json({
+        ...(await Access.getMe(deps.db, principal.userId, deps.owners)),
+        ...(linkGuest ? { linkGuest } : {}),
+      });
     }
 
     if (path === "/api/me" && method === "PATCH") {
@@ -517,7 +526,10 @@ export async function handleApi(
       const name = typeof body.name === "string" ? body.name.trim() : null;
       if (name === null || name.length > 100) return error(400, "invalid_name");
       await Access.setUserName(deps.db, principal.userId, name);
-      return json(await Access.getMe(deps.db, principal.userId, deps.owners));
+      return json({
+        ...(await Access.getMe(deps.db, principal.userId, deps.owners)),
+        ...(linkGuest ? { linkGuest } : {}),
+      });
     }
 
     if (path === "/api/people" && method === "GET") {
@@ -664,6 +676,23 @@ export async function handleApi(
       if (method === "GET") {
         return json({ link: await PublicLinks.getPublicLink(deps.db, target, deps.publicOrigin) });
       }
+      // Everyone who edits by the link loses it when it is reset, turned off or set to view.
+      const disconnect = async () => {
+        if (target.kind !== "sheet") return;
+        for (const userId of await SheetLinks.endedLinkEditors(deps.db, id)) {
+          await deps.sheetRooms.closeSockets(id, userId);
+        }
+      };
+      if (method === "PATCH") {
+        if (target.kind !== "sheet") return error(400, "sheets_only");
+        const { access } = await readJson(request);
+        if (access !== "view" && access !== "edit") return error(400, "invalid_access");
+        // Without email nobody could confirm an address, so nobody could edit.
+        if (access === "edit" && !deps.emailEnabled) return error(503, "email_not_configured");
+        if (!(await SheetLinks.setLinkAccess(deps.db, id, access))) return error(404, "not_found");
+        await disconnect();
+        return json({ link: await PublicLinks.getPublicLink(deps.db, target, deps.publicOrigin) });
+      }
       if (method === "PUT") {
         const link = await PublicLinks.createPublicLink(deps.db, {
           target,
@@ -671,10 +700,12 @@ export async function handleApi(
           now,
           publicOrigin: deps.publicOrigin,
         });
+        await disconnect();
         return json({ link });
       }
       if (method === "DELETE") {
         await PublicLinks.deletePublicLink(deps.db, target);
+        await disconnect();
         return json({ link: null });
       }
       return error(405, "method_not_allowed");
@@ -1173,8 +1204,8 @@ export async function handleApi(
       if (response) return response;
     }
 
-    if (resource === "sheets" && segments.length <= 3) {
-      const response = await handleSheets(request, { id, sub, method, url, principal }, deps);
+    if (resource === "sheets" && segments.length <= 4) {
+      const response = await handleSheets(request, { id, sub, subId, method, url, principal }, deps);
       if (response) return response;
     }
 
@@ -1922,6 +1953,15 @@ async function handleDiagramComment(
   return json({ thread });
 }
 
+/** What a link guest may call; each route still checks the sheet itself. */
+function isGuestRoute(path: string, method: string): boolean {
+  if (path === "/api/me") return method === "GET" || method === "PATCH";
+  if (path === "/api/sheets/join") return method === "POST";
+  const match = /^\/api\/sheets\/[^/]+(?:\/(ws|edits|export\.csv))?$/.exec(path);
+  if (!match) return false;
+  return match[1] === "edits" ? method === "POST" : SAFE_METHODS.has(method);
+}
+
 /** `null` when the client sent none; `false` when malformed. */
 function originArg(value: unknown): string | null | false {
   if (value === undefined || value === null) return null;
@@ -1940,13 +1980,14 @@ async function handleSheets(
   route: {
     readonly id: string | undefined;
     readonly sub: string | undefined;
+    readonly subId: string | undefined;
     readonly method: string;
     readonly url: URL;
     readonly principal: Auth.Principal;
   },
   deps: ApiDeps,
 ): Promise<Response | null> {
-  const { id, sub, method, url, principal } = route;
+  const { id, sub, subId, method, url, principal } = route;
   const userId = principal.userId;
 
   if (!id && method === "GET") {
@@ -1975,9 +2016,50 @@ async function handleSheets(
   }
 
   if (!id) return null;
+  if (id === "join" && !sub && method === "POST") {
+    if (principal.kind !== "session") return error(403, "session_required");
+    const { token } = await readJson(request);
+    const joined = await SheetLinks.joinByLink(deps.db, { token, userId, now: deps.now() });
+    if (joined.ok) return json({ sheetId: joined.sheetId });
+    return error(joined.error === "not_found" ? 404 : 403, joined.error);
+  }
   if (!isSheetId(id)) return error(404, "not_found");
   const need = (access: Sheets.SheetNeed) =>
     Sheets.requireSheet(deps.db, { sheetId: id, userId, need: access });
+  /** The same, for what someone with the sheet's edit link may do too. Never for a token. */
+  const needOrLink = (access: "view" | "edit") =>
+    Sheets.requireSheet(deps.db, {
+      sheetId: id,
+      userId,
+      need: access,
+      orLink: principal.kind === "session",
+    });
+
+  // Who edits by link, and restoring: the owner's, in the browser, like the link itself.
+  if (sub === "link-editors" || sub === "restore-points") {
+    if (principal.kind !== "session") return error(403, "session_required");
+    await need("owner");
+    if (sub === "link-editors") {
+      if (!subId && method === "GET") {
+        return json({ editors: await SheetLinks.listLinkEditors(deps.db, id) });
+      }
+      if (subId && method === "DELETE") {
+        await SheetLinks.blockLinkEditor(deps.db, id, subId);
+        await deps.sheetRooms.closeSockets(id, subId);
+        return json({ editors: await SheetLinks.listLinkEditors(deps.db, id) });
+      }
+      return null;
+    }
+    if (!subId && method === "GET") {
+      return json({ points: await SheetLinks.listRestorePoints(deps.db, id) });
+    }
+    if (subId && method === "POST") {
+      const by = await Sheets.sheetAuthor(deps.db, principal);
+      return json(await deps.sheetRooms.restore(id, { pointId: subId, by }));
+    }
+    return null;
+  }
+  if (subId) return null;
 
   if (sub === "edits" && method === "POST") {
     const body = await readJson(request);
@@ -1988,8 +2070,9 @@ async function handleSheets(
       return error(400, "invalid_edits");
     const origin = originArg(body.origin);
     if (origin === false) return error(400, "invalid_origin");
-    await need("edit");
+    const { viaLink } = await needOrLink("edit");
     const result = await Sheets.applySheetEdits(deps.sheetRooms, id, {
+      viaLink,
       base,
       edits: edits as ReadonlyArray<Edit>,
       origin,
@@ -2003,7 +2086,7 @@ async function handleSheets(
   }
 
   if (sub === "export.csv" && SAFE_METHODS.has(method)) {
-    await need("view");
+    await needOrLink("view");
     const { sheet, records } = await Sheets.loadSheet(deps.db, id);
     const tab = Sheets.sheetCsv(workbookFromRecords(records), url.searchParams.get("tab"));
     if (!tab) return error(404, "unknown_tab");
@@ -2019,8 +2102,8 @@ async function handleSheets(
   if (sub) return null;
 
   if (method === "GET") {
-    const { role } = await need("view");
-    return json({ ...(await Sheets.loadSheet(deps.db, id)), role });
+    const { role, viaLink } = await needOrLink("view");
+    return json({ ...(await Sheets.loadSheet(deps.db, id)), role, viaLink });
   }
 
   if (method === "PATCH") {
@@ -2577,6 +2660,7 @@ async function handleAuth(
       email,
       owners: deps.owners,
       now,
+      link: str(body.link, 100),
     });
     // Delivery happens after the response so owners and strangers answer alike.
     if (code)
@@ -2593,6 +2677,7 @@ async function handleAuth(
       code,
       owners: deps.owners,
       now,
+      link: str(body.link, 100),
     });
     if (!token) return error(401, "invalid_code");
     return json({ email: Auth.normalizeEmail(email) }, 200, {

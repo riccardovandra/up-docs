@@ -2,6 +2,7 @@
 // library page can list sheets without loading the formula engine.
 
 import type { Edit } from "../../shared/sheet/types.ts";
+import type { LinkEditor, RestorePoint } from "../../shared/sheetLinks.ts";
 import type {
   SheetEditsApplied,
   SheetEditsRefused,
@@ -92,6 +93,19 @@ export const sheetsApi = {
       `/api/sheets/${sheetId}?origin=${encodeURIComponent(clientId)}`,
     );
   },
+  /** Joins the sheet an edit link opens; answers which sheet that is. */
+  join: (token: string) => request<{ sheetId: string }>("POST", "/api/sheets/join", { token }),
+  linkEditors: (sheetId: string) =>
+    request<{ editors: ReadonlyArray<LinkEditor> }>("GET", `/api/sheets/${sheetId}/link-editors`),
+  removeLinkEditor: (sheetId: string, userId: string) =>
+    request<{ editors: ReadonlyArray<LinkEditor> }>(
+      "DELETE",
+      `/api/sheets/${sheetId}/link-editors/${userId}`,
+    ),
+  restorePoints: (sheetId: string) =>
+    request<{ points: ReadonlyArray<RestorePoint> }>("GET", `/api/sheets/${sheetId}/restore-points`),
+  restore: (sheetId: string, pointId: string) =>
+    request<{ revision: number }>("POST", `/api/sheets/${sheetId}/restore-points/${pointId}`, {}),
   /** A download link for one tab's shown values as CSV. */
   csvUrl: (sheetId: string, tabId: string) =>
     `/api/sheets/${sheetId}/export.csv?tab=${encodeURIComponent(tabId)}`,

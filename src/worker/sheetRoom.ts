@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
-import type { SheetMeta, SheetRoomMessage } from "../shared/sheets.ts";
+import type { SheetAuthor, SheetMeta, SheetRoomMessage } from "../shared/sheets.ts";
 import type { Env } from "./env.ts";
 import { joinPresence, leavePresence, receivePresence, type PresenceHost } from "./sheetPresence.ts";
 import { SheetEngine, sheetAuthor, type SheetEditInput, type SheetEditResult } from "./sheets.ts";
@@ -81,6 +81,15 @@ export class SheetRoom extends DurableObject<Env> {
   async applyEdits(input: SheetEditInput & { readonly sheetId: string }): Promise<SheetEditResult> {
     const { sheetId, ...edit } = input;
     return this.engineFor(sheetId).applyEdits(edit);
+  }
+
+  async restore(input: {
+    readonly sheetId: string;
+    readonly pointId: string;
+    readonly by: SheetAuthor;
+  }): Promise<{ revision: number }> {
+    const { sheetId, ...restore } = input;
+    return this.engineFor(sheetId).restore(restore);
   }
 
   async updateMeta(input: {

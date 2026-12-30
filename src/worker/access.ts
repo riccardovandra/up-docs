@@ -88,7 +88,7 @@ export async function userIdForEmail(
 }
 
 /** Every people list: a person on any of them may sign in. */
-const MEMBER_TABLE_NAMES = [
+export const MEMBER_TABLE_NAMES = [
   "doc_members",
   "diagram_members",
   "page_members",
@@ -122,13 +122,15 @@ export async function canSignIn(
 
 /**
  * Runs on every sign-in: makes sure the address has a user, then turns its
- * pending invites into memberships. Returns the user id.
+ * pending invites into memberships. Returns the user id. `viaLink` marks an
+ * account made here as a link guest (see `isLinkGuest`).
  */
 export async function claimInvites(
   db: D1Database,
   email: string,
   owners: ReadonlySet<string>,
   now: number,
+  viaLink = false,
 ): Promise<string> {
   const address = normalizeEmail(email);
   let userId = await userIdForEmail(db, address, owners);
@@ -137,8 +139,8 @@ export async function claimInvites(
     userId = randomId();
     statements.push(
       db
-        .prepare("INSERT INTO users (id, email, name, created_at) VALUES (?, ?, '', ?)")
-        .bind(userId, address, now),
+        .prepare("INSERT INTO users (id, email, name, created_at, link_guest) VALUES (?, ?, '', ?, ?)")
+        .bind(userId, address, now, viaLink ? 1 : 0),
       db
         .prepare("INSERT INTO user_emails (email, user_id, created_at) VALUES (?, ?, ?)")
         .bind(address, userId, now),

@@ -167,6 +167,7 @@ export function makeApiHarness(overrides: Partial<ApiDeps> = {}) {
     },
     sheetRooms: {
       applyEdits: (sheetId, input) => sheetEngine(sheetId).applyEdits(input),
+      restore: (sheetId, input) => sheetEngine(sheetId).restore(input),
       updateMeta: (sheetId, input) => sheetEngine(sheetId).updateMeta(input),
       deleteSheet: async (sheetId, input) => {
         await sheetEngine(sheetId).deleteSheet(input);

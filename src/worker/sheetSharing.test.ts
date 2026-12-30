@@ -172,7 +172,7 @@ describe("sheet sharing", () => {
     const { token } = (await send<{ link: PublicLink }>(admin, "PUT", path)).body.link;
     const visit = await send<PublicSheet>(null, "GET", `/api/public/${token}`);
     expect(visit.status).toBe(200);
-    expect(Object.keys(visit.body).toSorted()).toEqual(["kind", "records", "title", "updatedAt"]);
+    expect(Object.keys(visit.body).toSorted()).toEqual(["access", "kind", "records", "title", "updatedAt"]);
     expect(visit.body.title).toBe("Budget");
     expect(visit.body.records.cells.map((cell) => cell.input)).toEqual(["Rent"]);
     const text = JSON.stringify(visit.body);

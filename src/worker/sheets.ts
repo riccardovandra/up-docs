@@ -40,6 +40,14 @@ import {
 import { randomId } from "./crypto.ts";
 import { memberRole, sheetOwnerStatement, sheetScope } from "./access.ts";
 import { getProject, NotFoundError } from "./docs.ts";
+import {
+  chargeLinkEdit,
+  isLinkEditor,
+  linkEditCost,
+  loadRestorePoint,
+  restorePointDue,
+  restorePointStatements,
+} from "./sheetLinks.ts";
 
 // ---- access ----
 
@@ -82,14 +90,25 @@ export async function sheetRole(
  */
 export async function requireSheet(
   db: D1Database,
-  input: { readonly sheetId: string; readonly userId: string; readonly need: SheetNeed },
-): Promise<{ readonly sheet: SheetMeta; readonly role: DocRole }> {
+  input: {
+    readonly sheetId: string;
+    readonly userId: string;
+    readonly need: SheetNeed;
+    /** Also accept an edit link. Only for a browser session, never for an agent's token. */
+    readonly orLink?: boolean;
+  },
+): Promise<{ readonly sheet: SheetMeta; readonly role: DocRole; readonly viaLink: boolean }> {
   const sheet = await getSheetMeta(db, input.sheetId);
-  const role = await sheetRole(db, sheet.id, input.userId);
+  let role = await sheetRole(db, sheet.id, input.userId);
+  const viaLink =
+    input.orLink === true &&
+    !hasRole(role, "editor") &&
+    (await isLinkEditor(db, sheet.id, input.userId));
+  if (viaLink) role = "editor";
   if (!role) throw new NotFoundError("sheet");
   const required = NEED_ROLE[input.need];
   if (!hasRole(role, required)) throw new SheetForbiddenError(required);
-  return { sheet, role };
+  return { sheet, role, viaLink };
 }
 
 // ---- meta ----
@@ -450,9 +469,11 @@ export async function writeSheetChanges(
     readonly from: number;
     readonly changes: RecordChanges;
     readonly now: number;
+    /** Written in the same batch. */
+    readonly also?: ReadonlyArray<D1PreparedStatement>;
   },
 ): Promise<void> {
-  await db.batch(changeStatements(db, input));
+  await db.batch([...changeStatements(db, input), ...(input.also ?? [])]);
 }
 
 // ---- the ordered write path ----
@@ -468,6 +489,8 @@ export interface SheetEditInput {
   /** The sender's client id, null for callers without one (agents). */
   readonly origin: string | null;
   readonly by: SheetAuthor;
+  /** `by` edits through the sheet's link: the link's limits apply. */
+  readonly viaLink?: boolean;
 }
 
 /** What a SheetEngine needs from its host: the Durable Object, or a test. */
@@ -521,16 +544,53 @@ export class SheetEngine {
       const workbook = await this.load();
       const applied = applyEdits(workbook, input.base, input.edits);
       if (isRefusal(applied)) return { ok: false, refusal: applied, revision: workbook.revision };
+      const { db } = this.host;
+      const now = this.host.now();
+      const also: Array<D1PreparedStatement> = [];
+      let newcomer = false;
+      if (input.viaLink) {
+        const cost = linkEditCost(workbook, applied, input.edits);
+        if (typeof cost !== "number") return { ok: false, refusal: cost, revision: workbook.revision };
+        const charge = await chargeLinkEdit(db, {
+          sheetId: this.sheetId,
+          userId: input.by.userId,
+          cost,
+          now,
+        });
+        if ("refusal" in charge) {
+          return { ok: false, refusal: charge.refusal, revision: workbook.revision };
+        }
+        also.push(charge.statement);
+        newcomer = charge.first;
+      }
+      if (
+        (input.viaLink || input.by.kind === "agent") &&
+        (newcomer || (await restorePointDue(db, this.sheetId, now)))
+      ) {
+        also.push(
+          ...(await restorePointStatements(db, {
+            sheetId: this.sheetId,
+            records: workbookToRecords(workbook),
+            reason: input.viaLink ? "link" : "agent",
+            userId: input.by.userId,
+            now,
+          })),
+        );
+      }
       try {
         await writeSheetChanges(this.host.db, {
           sheetId: this.sheetId,
           from: workbook.revision,
           changes: recordChanges(applied.workbook, applied.changed),
-          now: this.host.now(),
+          now,
+          also,
         });
       } catch (cause) {
         // The stored sheet may not be what was loaded; read it again next time.
         this.workbook = null;
+        if (input.viaLink && !(await isLinkEditor(db, this.sheetId, input.by.userId))) {
+          throw new NotFoundError("sheet");
+        }
         throw cause;
       }
       this.workbook = applied.workbook;
@@ -543,6 +603,59 @@ export class SheetEngine {
         by: input.by,
       });
       return { ok: true, revision: applied.revision };
+    });
+  }
+
+  /**
+   * Puts the sheet back as a restore point has it, as a new revision. What it
+   * replaces becomes a restore point first, so a restore can be undone.
+   */
+  restore(input: { readonly pointId: string; readonly by: SheetAuthor }): Promise<{ revision: number }> {
+    return this.serialize(async () => {
+      const { db } = this.host;
+      const workbook = await this.load();
+      const saved = await loadRestorePoint(db, this.sheetId, input.pointId);
+      const revision = workbook.revision + 1;
+      const restored = workbookFromRecords({ ...saved, revision });
+      const records = workbookToRecords(restored);
+      const now = this.host.now();
+      try {
+        await writeSheetChanges(db, {
+          sheetId: this.sheetId,
+          from: workbook.revision,
+          changes: {
+            revision,
+            // Deleting a tab deletes its cells, so every stored cell goes first.
+            deleteSheets: workbook.sheets.map((sheet) => sheet.id),
+            upsertSheets: records.sheets,
+            replaceCellsOf: [],
+            deleteCells: [],
+            upsertCells: records.cells,
+          },
+          now,
+          also: await restorePointStatements(db, {
+            sheetId: this.sheetId,
+            records: workbookToRecords(workbook),
+            reason: "restore",
+            userId: input.by.userId,
+            now,
+          }),
+        });
+      } catch (cause) {
+        this.workbook = null;
+        throw cause;
+      }
+      this.workbook = restored;
+      // No edit list says this: a base no page is at makes every page read the sheet again.
+      this.host.broadcast({
+        type: "sheet.revision",
+        revision,
+        base: -1,
+        edits: [],
+        origin: null,
+        by: input.by,
+      });
+      return { revision };
     });
   }
 
@@ -577,6 +690,10 @@ export class SheetEngine {
 /** The ordered write path for a sheet; production routes it to the sheet's SheetRoom. */
 export interface SheetRooms {
   applyEdits(sheetId: string, input: SheetEditInput): Promise<SheetEditResult>;
+  restore(
+    sheetId: string,
+    input: { readonly pointId: string; readonly by: SheetAuthor },
+  ): Promise<{ revision: number }>;
   updateMeta(
     sheetId: string,
     input: {

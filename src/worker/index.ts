@@ -86,6 +86,7 @@ function apiDeps(request: Request, env: Env, ctx: ExecutionContext): ApiDeps {
     sheetRooms: {
       applyEdits: (sheetId, input) =>
         revive<SheetEditResult>(sheetRoom(env, sheetId).applyEdits({ sheetId, ...input })),
+      restore: (sheetId, input) => revive(sheetRoom(env, sheetId).restore({ sheetId, ...input })),
       updateMeta: (sheetId, input) => revive(sheetRoom(env, sheetId).updateMeta({ sheetId, ...input })),
       deleteSheet: (sheetId, input) =>
         revive(sheetRoom(env, sheetId).deleteSheet({ sheetId, ...input })),
