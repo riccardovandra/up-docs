@@ -5,7 +5,9 @@ import type { DocWithTabs } from "../shared/protocol.ts";
 import { formatTable } from "../shared/table.ts";
 import { FLOW_EXAMPLE } from "../shared/widget/testing/examples.ts";
 import { handleApi } from "./api.ts";
+import { homeLibrary } from "./home.ts";
 import { makeApiHarness, ORIGIN } from "./testing/apiHarness.ts";
+import { makeTestD1 } from "./testing/sqliteD1.ts";
 
 async function body<A>(response: Response): Promise<A> {
   return (await response.json()) as A;
@@ -66,6 +68,25 @@ function trackInFlight(db: D1Database) {
 }
 
 describe("home load", () => {
+  it("scans no table when it reads the cards", async () => {
+    const db = makeTestD1();
+    let cards = "";
+    const recording = {
+      ...db,
+      prepare: (sql: string) => {
+        cards = sql;
+        return db.prepare(sql);
+      },
+    } as D1Database;
+    await homeLibrary(recording, Promise.resolve({ projects: [], noProjectDocs: [] }), "owner");
+    const { results } = await db
+      .prepare(`EXPLAIN QUERY PLAN ${cards}`)
+      .bind(100, "owner")
+      .all<{ detail: string }>();
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.filter((step) => step.detail.startsWith("SCAN"))).toEqual([]);
+  });
+
   it("reads the library, its access and its cards at once, and the account's parts at once", async () => {
     const { api, owner, as, createDoc } = await setup();
     const docId = await createDoc("Plan", "# Plan");

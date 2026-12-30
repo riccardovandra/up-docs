@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DocWithTabs } from "../shared/protocol.ts";
 import {
@@ -503,5 +503,66 @@ describe("sheet export and socket", () => {
     expect((await open(admin, { Origin: "https://evil.test" })).status).toBe(403);
     const plain = await api.call("GET", `/api/sheets/${sheet.id}/ws`, { headers: { Cookie: admin } });
     expect(plain.status).toBe(426);
+  });
+});
+
+describe("cached sheet reads", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A Cache API stand-in, and a D1 that counts how often a sheet's cells are read. */
+  const cached = (db: D1Database) => {
+    const entries = new Map<string, string>();
+    const store = {
+      match: async (key: string) => {
+        const body = entries.get(key);
+        return body === undefined ? undefined : new Response(body);
+      },
+      put: async (key: string, response: Response) => void entries.set(key, await response.text()),
+    };
+    vi.stubGlobal("caches", { open: async () => store });
+    const seen = { cellReads: 0 };
+    const counting = {
+      ...db,
+      prepare: (sql: string) => {
+        if (sql.includes("FROM sheet_cells WHERE sheet_id = ?")) seen.cellReads += 1;
+        return db.prepare(sql);
+      },
+    } as D1Database;
+    return { db: counting, seen, store };
+  };
+
+  it("reads an unchanged sheet's cells once, and again after an edit", async () => {
+    const { api, create, edit, send, admin } = await setup();
+    const { sheet } = await create();
+    const write = (base: number, value: string) =>
+      edit(sheet.id, base, [
+        { kind: "writeCells", sheet: "Sheet1", topLeft: "A1", rows: [[value]] },
+      ]);
+    expect((await write(0, "one")).status).toBe(200);
+
+    const { db, seen } = cached(api.deps.db);
+    const first = await Sheets.loadSheet(db, sheet.id);
+    expect(await Sheets.loadSheet(db, sheet.id)).toEqual(first);
+    expect(seen.cellReads).toBe(1);
+
+    expect((await write(1, "two")).status).toBe(200);
+    const edited = await Sheets.loadSheet(db, sheet.id);
+    expect(edited.records.cells.map((cell) => cell.input)).toEqual(["two"]);
+    expect(seen.cellReads).toBe(2);
+
+    await send(admin, "PATCH", `/api/sheets/${sheet.id}`, { title: "Renamed" });
+    expect((await Sheets.loadSheet(db, sheet.id)).sheet.title).toBe("Renamed");
+
+    await send(admin, "DELETE", `/api/sheets/${sheet.id}`);
+    await expect(Sheets.loadSheet(db, sheet.id)).rejects.toThrow();
+  });
+
+  it("reads from D1 when the cache fails", async () => {
+    const { api, create } = await setup();
+    const { sheet } = await create();
+    const { db, store } = cached(api.deps.db);
+    store.match = () => Promise.reject(new Error("cache down"));
+    store.put = () => Promise.reject(new Error("cache down"));
+    expect((await Sheets.loadSheet(db, sheet.id)).sheet.id).toBe(sheet.id);
   });
 });
