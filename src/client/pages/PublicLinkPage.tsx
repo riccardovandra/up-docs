@@ -88,7 +88,7 @@ export function PublicLinkPage(props: { readonly token: string }) {
   if (item.kind === "sheet") {
     return (
       <Suspense fallback={null}>
-        <PublicSheetView item={item} />
+        <PublicSheetView token={token} item={item} />
       </Suspense>
     );
   }
@@ -96,7 +96,12 @@ export function PublicLinkPage(props: { readonly token: string }) {
 }
 
 /** The header every public view shares: the title and a read-only badge. */
-export function PublicHeader(props: { readonly title: string; readonly kind: PublicItem["kind"] }) {
+export function PublicHeader(props: {
+  readonly title: string;
+  readonly kind: PublicItem["kind"];
+  /** Where a visitor may start editing; null when the link is view only. */
+  readonly editUrl?: string | null;
+}) {
   return (
     <header className="doc-header">
       <div className="doc-header-title">
@@ -104,8 +109,13 @@ export function PublicHeader(props: { readonly title: string; readonly kind: Pub
       </div>
       <div className="doc-header-actions">
         <span className="public-doc-badge" title={`This ${NOUNS[props.kind]} is shared by link`}>
-          Read-only, shared by link
+          {props.editUrl ? "Shared by link" : "Read-only, shared by link"}
         </span>
+        {props.editUrl ? (
+          <a className="button small public-edit" href={props.editUrl}>
+            Edit
+          </a>
+        ) : null}
       </div>
     </header>
   );

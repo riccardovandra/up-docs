@@ -1,5 +1,6 @@
 import type { ApiTokenSummary } from "../shared/protocol.ts";
 import { ADMIN_SESSION_EMAIL, canSignIn, claimInvites, userIdForEmail } from "./access.ts";
+import { editLinkSheet, spendLinkCode } from "./sheetLinks.ts";
 import { randomId, randomSixDigitCode, randomToken, sha256Hex, timingSafeEqual } from "./crypto.ts";
 
 export const LOGIN_CODE_TTL_MS = 10 * 60 * 1000;
@@ -33,6 +34,9 @@ export function parseOwnerEmails(value = ""): ReadonlySet<string> {
 
 const codeHash = (email: string, code: string) => sha256Hex(`${email}:${code}`);
 
+const opensEditLink = async (db: D1Database, email: string, link: string | null | undefined) =>
+  link != null && email !== ADMIN_SESSION_EMAIL && (await editLinkSheet(db, link)) !== null;
+
 /**
  * Issues a code for an email that may sign in (see `canSignIn`). Returns the
  * code to deliver, or null when nothing should be sent; callers must answer
@@ -40,15 +44,24 @@ const codeHash = (email: string, code: string) => sha256Hex(`${email}:${code}`);
  */
 export async function issueLoginCode(
   db: D1Database,
-  input: { readonly email: string; readonly owners: ReadonlySet<string>; readonly now: number },
+  input: {
+    readonly email: string;
+    readonly owners: ReadonlySet<string>;
+    readonly now: number;
+    /** An edit link's token: whoever opens one may sign in with any address. */
+    readonly link?: string | null | undefined;
+  },
 ): Promise<string | null> {
   const email = normalizeEmail(input.email);
-  if (!(await canSignIn(db, email, input.owners))) return null;
+  const allowed = await canSignIn(db, email, input.owners);
+  if (!allowed && !(await opensEditLink(db, email, input.link))) return null;
   const existing = await db
     .prepare("SELECT created_at FROM login_codes WHERE email = ?")
     .bind(email)
     .first<{ created_at: number }>();
   if (existing && input.now - existing.created_at < LOGIN_CODE_RESEND_INTERVAL_MS) return null;
+  // Keeps a link from being used to mail codes to many strangers.
+  if (!allowed && !(await spendLinkCode(db, input.link!, input.now))) return null;
   const code = randomSixDigitCode();
   await db
     .prepare(
@@ -70,10 +83,12 @@ export async function verifyLoginCode(
     readonly code: string;
     readonly owners: ReadonlySet<string>;
     readonly now: number;
+    readonly link?: string | null | undefined;
   },
 ): Promise<string | null> {
   const email = normalizeEmail(input.email);
-  if (!(await canSignIn(db, email, input.owners))) return null;
+  const allowed = await canSignIn(db, email, input.owners);
+  if (!allowed && !(await opensEditLink(db, email, input.link))) return null;
   // Spend an attempt before comparing, so parallel guesses cannot all read the
   // same attempt count and slip past the limit.
   const row = await db
@@ -93,7 +108,7 @@ export async function verifyLoginCode(
     .bind(email, row.code_hash)
     .run();
   if (consumed.meta.changes !== 1) return null;
-  await claimInvites(db, email, input.owners, input.now);
+  await claimInvites(db, email, input.owners, input.now, !allowed);
   return createSession(db, email, input.now);
 }
 

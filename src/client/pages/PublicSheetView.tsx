@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 
 import { workbookFromRecords } from "../../shared/sheet/serialize.ts";
 import type { PublicSheet } from "../../shared/publicLinks.ts";
+import { linkEditPath } from "../../shared/sheetLinks.ts";
 import { clientId } from "../api.ts";
 import { SheetWorkbook } from "../sheets/SheetWorkbook.tsx";
 import { SheetSync } from "../sheets/sheetSync.ts";
@@ -16,7 +17,7 @@ const engineOptions = () => ({ utcOffsetMinutes: -new Date().getTimezoneOffset()
  * A sheet a public link opens: every tab, view only. Cells select and copy;
  * nothing is sent. PublicLinkPage re-reads it, and a new revision redraws it.
  */
-export function PublicSheetView(props: { readonly item: PublicSheet }) {
+export function PublicSheetView(props: { readonly token: string; readonly item: PublicSheet }) {
   const { records } = props.item;
   const [tabId, setTabId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -32,7 +33,11 @@ export function PublicSheetView(props: { readonly item: PublicSheet }) {
 
   return (
     <div className="sheet-page public-sheet">
-      <PublicHeader title={props.item.title} kind="sheet" />
+      <PublicHeader
+        title={props.item.title}
+        kind="sheet"
+        editUrl={props.item.access === "edit" ? linkEditPath(props.token) : null}
+      />
       {notice ? (
         <div className="notice sheet-notice" role="status">
           {notice}

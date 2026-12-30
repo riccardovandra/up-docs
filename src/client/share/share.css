@@ -516,3 +516,34 @@
   margin: 0 0 0.5rem;
   font-size: 0.8rem;
 }
+
+.share-public-access {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+}
+
+.share-public-access select {
+  flex: none;
+  width: auto;
+}
+
+.share-link-editors {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  max-height: 10rem;
+  overflow-y: auto;
+  font-size: 0.8rem;
+}
+
+.share-link-editors li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+  overflow-wrap: anywhere;
+}

@@ -835,3 +835,24 @@
   font-size: 0.8rem;
   color: var(--muted);
 }
+
+.sheet-restore-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.sheet-restore-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0;
+}
+
+.sheet-restore-list li span .muted {
+  display: block;
+  font-size: 0.8rem;
+}

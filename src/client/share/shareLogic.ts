@@ -135,11 +135,17 @@ export const shareErrorText = (code: string | undefined) =>
 /** Undefined means the server has not confirmed the access level yet. */
 export function shareDestination(
   privateUrl: string,
-  publicLink: { readonly url: string } | null | undefined,
+  publicLink: { readonly url: string; readonly access?: "view" | "edit" } | null | undefined,
   busy: boolean,
 ): { readonly url: string; readonly description: string } | null {
   if (busy || publicLink === undefined) return null;
   return publicLink
-    ? { url: publicLink.url, description: "Public · Anyone can view without signing in." }
+    ? {
+        url: publicLink.url,
+        description:
+          publicLink.access === "edit"
+            ? "Public · Anyone can edit after confirming their email."
+            : "Public · Anyone can view without signing in.",
+      }
     : { url: privateUrl, description: "Private · Only people with access can open this link." };
 }

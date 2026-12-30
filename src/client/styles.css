@@ -2390,3 +2390,7 @@ span.tab-row-toggle {
   border-radius: 4px;
   font: inherit;
 }
+
+.public-edit {
+  text-decoration: none;
+}

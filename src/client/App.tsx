@@ -76,6 +76,16 @@ export function App() {
   if (!loaded) return null;
   if (!me) return <LoginPage onSignedIn={setMe} />;
 
+  if (me.linkGuest && route.name !== "sheet") {
+    return (
+      <main className="home">
+        <p className="home-empty">
+          You can edit the sheets someone shared with you by link. Open that link again to continue.
+        </p>
+      </main>
+    );
+  }
+
   // No app bar: home carries the account menu, and the doc header links back to home.
   return (
     <div className={showTabs ? "app has-open-tabs" : "app"}>

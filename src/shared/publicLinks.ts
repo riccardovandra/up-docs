@@ -35,6 +35,8 @@ export interface PublicLink {
   readonly token: string;
   readonly url: string;
   readonly createdAt: number;
+  /** "edit" only on a sheet: visitors may confirm an email address and edit (sheetLinks.ts). */
+  readonly access: "view" | "edit";
 }
 
 /**
@@ -73,6 +75,7 @@ export interface PublicSheet {
   readonly title: string;
   readonly updatedAt: number;
   readonly records: WorkbookRecords;
+  readonly access: "view" | "edit";
 }
 
 export type PublicItem = PublicDoc | PublicDiagram | PublicPage | PublicSheet;

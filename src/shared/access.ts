@@ -60,6 +60,8 @@ export interface UserSummary {
 export interface Me {
   readonly user: UserSummary;
   readonly emails: ReadonlyArray<string>;
+  /** Signed in through a sheet's edit link only: nothing but the joined sheets opens. */
+  readonly linkGuest?: boolean;
 }
 
 /**

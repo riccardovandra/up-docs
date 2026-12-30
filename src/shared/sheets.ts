@@ -53,6 +53,8 @@ export interface SheetResponse {
   readonly records: WorkbookRecords;
   /** The caller's role: editors and owners change cells, everyone else views. */
   readonly role: DocRole;
+  /** True for someone who edits by the public link: cells only, within limits. */
+  readonly viaLink?: boolean;
 }
 
 /** `PATCH /api/sheets/:id`. */

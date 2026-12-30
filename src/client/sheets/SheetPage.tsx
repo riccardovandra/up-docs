@@ -23,6 +23,7 @@ import {
 } from "./presence.ts";
 import { PresenceAvatars } from "./PresenceAvatars.tsx";
 import type { Selection } from "./selection.ts";
+import { RestoreDialog } from "./RestoreDialog.tsx";
 import { SheetWorkbook } from "./SheetWorkbook.tsx";
 import { postEdits, SHEETS_PATH, sheetPath, sheetsApi } from "./sheetsApi.ts";
 import { SheetSync } from "./sheetSync.ts";
@@ -53,6 +54,8 @@ export function SheetPage(props: { readonly sheetId: string; readonly tabId: str
   const lock = useLockedProject();
   const [meta, setMeta] = useState<SheetMeta | null>(null);
   const [role, setRole] = useState<DocRole>("viewer");
+  const [viaLink, setViaLink] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [sync, setSync] = useState<SheetSync | null>(null);
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -94,9 +97,10 @@ export function SheetPage(props: { readonly sheetId: string; readonly tabId: str
   useEffect(() => {
     let live = true;
     sheetsApi.get(sheetId).then(
-      ({ sheet, records, role: given }) => {
+      ({ sheet, records, role: given, viaLink: byLink }) => {
         if (!live) return;
         setRole(given);
+        setViaLink(byLink === true);
         const created = new SheetSync(workbookFromRecords(records, engineOptions()), {
           clientId,
           post: (base, edits) => postEdits(sheetId, base, edits),
@@ -104,6 +108,7 @@ export function SheetPage(props: { readonly sheetId: string; readonly tabId: str
             const fresh = await sheetsApi.get(sheetId);
             setMeta(fresh.sheet);
             setRole(fresh.role);
+            setViaLink(fresh.viaLink === true);
             return workbookFromRecords(fresh.records, engineOptions());
           },
           onRemote: (change) => {
@@ -290,13 +295,17 @@ export function SheetPage(props: { readonly sheetId: string; readonly tabId: str
     <div className="sheet-page">
       <header className="doc-header sheet-header">
         <div className="doc-header-title">
-          <HomeLink />
-          <span className="doc-header-crumb">/</span>
-          <a href={SHEETS_PATH} className="home-link sheet-crumb" onClick={follow(SHEETS_PATH)}>
-            Sheets
-          </a>
-          <span className="doc-header-crumb">/</span>
-          {canEdit ? (
+          {viaLink ? null : (
+            <>
+              <HomeLink />
+              <span className="doc-header-crumb">/</span>
+              <a href={SHEETS_PATH} className="home-link sheet-crumb" onClick={follow(SHEETS_PATH)}>
+                Sheets
+              </a>
+              <span className="doc-header-crumb">/</span>
+            </>
+          )}
+          {canEdit && !viaLink ? (
             <button type="button" className="sheet-title" title="Rename" onClick={() => setRenaming(true)}>
               {meta.title}
             </button>
@@ -312,12 +321,18 @@ export function SheetPage(props: { readonly sheetId: string; readonly tabId: str
             </a>
           ) : null}
           {!canEdit ? <span className="sheet-read-only">View only</span> : null}
+          {viaLink ? <span className="sheet-read-only">Editing by link</span> : null}
+          {role === "owner" ? (
+            <button type="button" className="button secondary small" onClick={() => setRestoring(true)}>
+              Earlier versions
+            </button>
+          ) : null}
           {role === "owner" ? (
             <button type="button" className="button secondary small sheet-delete" onClick={() => void remove()}>
               Delete
             </button>
           ) : null}
-          <ShareButton
+          {viaLink ? null : <ShareButton
             target={{ kind: "sheet", id: sheetId }}
             role={role}
             title={meta.title}
@@ -331,7 +346,7 @@ export function SheetPage(props: { readonly sheetId: string; readonly tabId: str
                 () => setMissing(true),
               );
             }}
-          />
+          />}
         </div>
       </header>
 
@@ -355,6 +370,8 @@ export function SheetPage(props: { readonly sheetId: string; readonly tabId: str
         onNotice={setNotice}
         readOnly={!canEdit}
       />
+
+      {restoring ? <RestoreDialog sheetId={sheetId} onClose={() => setRestoring(false)} /> : null}
 
       {renaming ? (
         <TitleDialog
