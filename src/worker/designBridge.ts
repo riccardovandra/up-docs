@@ -191,6 +191,11 @@ export interface TicketStorage {
 const TICKET_PREFIX = "ticket:";
 const GRANT_PREFIX = "grant:";
 
+export async function designEditorOpening(storage: TicketStorage, now: number) {
+  const tickets = await storage.list<number>({ prefix: TICKET_PREFIX });
+  return [...tickets.values()].some((expiresAt) => expiresAt > now);
+}
+
 function randomTicket(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");

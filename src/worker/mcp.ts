@@ -45,7 +45,7 @@ What to make, from the user's words:
 - A doc or write-up, with or without diagrams: a doc; its diagrams are \`\`\`t3-widget blocks inside it (topic "diagram").
 - A doc with an editable or Draw.io diagram: create_drawio, then paste its block into the doc.
 - A diagram plus a doc that explains it: one Draw.io diagram drawn in sections, and a doc that shows it whole, then one part per section beside its text (topic "diagram_doc").
-- A design (mockup, UI screen, landing page layout): create_design, then run_design_tools in the open editor (topic "design").
+- A design (mockup, UI screen, landing page layout): create_design, then run_design_tools (topic "design").
 Doc workflow:
 1. Create it first: create_doc with projectKey (and projectName), the title and a skeleton (section headings, each with a one-line placeholder), before research. Omit projectKey only when the doc belongs to no project. Pass type (plan, spec, explainer, report, client) for a ready skeleton.
 2. Give the user the URL right away, then work.

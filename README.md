@@ -107,6 +107,15 @@ The library's Designs tab keeps designs made in [OpenPencil](https://github.com/
 - Each save is the whole `.fig` file (up to 20 MB) and a PNG picture (up to 4 MB; a bigger one is not kept and the card keeps the older picture), stored in R2, or in D1 without a bucket. The last 20 versions are kept, plus the one the picture came from. A save made from an older version than the latest is refused, so two tabs never overwrite each other silently.
 - On a phone or tablet the design page shows the picture only.
 
+#### Editing designs with no tab open
+
+When a live editor is connected, `run_design_tools` uses that editor. After the reconnect grace period, a first command that was never sent can use a private runner. Each batch gets a fresh editor. Inspect saved layers with `get_page_tree` and pass explicit IDs between batches. Selection, viewport and undo history are local to a session. A timeout or disconnect can leave a live edit saved. Check the version and layers before attempting another write.
+
+1. On a dedicated, sandbox-enabled host with Bun and Chromium headless shell, run `bun run build` from the same revision as the Worker. Set `CHROMIUM` to the headless shell executable. Run as an unprivileged user with a private temporary directory and deny browser network access outside loopback. Keep the Chromium sandbox enabled.
+2. Supply a random shared secret of at least 32 characters as `DESIGN_RUNNER_TOKEN` to the runner and as a Worker secret. Start `bun scripts/design-runner.ts` under supervision. It binds to loopback on `PORT` (default 39681). Route only the authenticated POST through a trusted HTTPS proxy with request logging of headers and bodies disabled, no retries, a 28 MiB request limit and a timeout over 45 seconds. One process accepts one batch at a time. Busy runners refuse requests.
+3. Set the Worker variable `DESIGN_RUNNER_URL` to that HTTPS endpoint. Deploy the Worker after checking the runner. Removing the variable restores live-only operation. No schema changes are required.
+4. To check a local runner before release, set `DESIGN_TEST_RUNNER_URL=http://127.0.0.1:39681` and run `bun run test src/worker/closedDesign.test.ts` with the same secret. The test uses an isolated database and a synthetic design. Verify the same flow on a test deployment before enabling production.
+
 ### Embedded posts
 
 A doc can show a LinkedIn post, an X post or an X article in place of its link. LinkedIn and X posts show the provider's own embed, as their "Embed this post" option gives it. In the editor, paste the link on an empty line (undo turns it back into a plain link), or use "Embed post" in the "+" menu. Agents write a `t3-embed` block, whose first line is an https link and whose optional second line is a caption:

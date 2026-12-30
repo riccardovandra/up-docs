@@ -1,9 +1,4 @@
-// The MCP tools for designs (OpenPencil files). Owner: S3. Reads work from the
-// last saved copy; edits run OpenPencil's own tools in the editor open in the
-// user's browser, through the design's room (designAgent.ts, designRoom.ts),
-// so the canvas changes in front of them and their Undo stays theirs. With no
-// editor open, edit tools answer `not_open` with the design's link.
-
+// Design tools prefer the live editor. Only a definitely unsent first call may start a private batch.
 import { isAdmin } from "../shared/access.ts";
 import {
   DEFAULT_DESIGN_TITLE,
@@ -18,6 +13,7 @@ import type { DesignBridgeAnswer, DesignBridgeCommand } from "./designBridge.ts"
 import {
   DESIGN_TOOL_CATEGORIES,
   forwardDesignCommand,
+  cleanDesignCall,
   type DesignAgentPort,
   type DesignToolDef,
 } from "./designAgent.ts";
@@ -65,7 +61,7 @@ export const DESIGN_TOOLS = [
   {
     name: "create_design",
     description:
-      'Use when the user asks for a design, mockup, UI screen or landing page layout (a diagram goes to create_drawio). Creates an empty design and returns its link. Ask the user to open the link: you draw in the open editor with run_design_tools (format_guide {topic: "design"} first). File it like create_doc: projectKey (with projectName if new) or projectId; omit both for no project.',
+      'Use when the user asks for a design, mockup, UI screen or landing page layout (a diagram goes to create_drawio). Creates an empty design and returns its link. Draw with run_design_tools (format_guide {topic: "design"} first). File it like create_doc: projectKey (with projectName if new) or projectId; omit both for no project.',
     inputSchema: {
       type: "object",
       properties: {
@@ -107,7 +103,7 @@ export const DESIGN_TOOLS = [
   },
   {
     name: "run_design_tools",
-    description: `Run OpenPencil tools in the design open in the user's browser, in order, in one round trip: up to ${MAX_DESIGN_CALLS} calls of {name, args} (names and schemas from design_tools). Stops at the first error; each call's result comes back. The user watches the canvas change, and autosave stores it. Answers not_open, with the link to hand the user, when no editor has the design open.`,
+    description: `Run OpenPencil tools in the live editor or a private background editor when configured, in order, in one round trip: up to ${MAX_DESIGN_CALLS} calls of {name, args} (names and schemas from design_tools). Stops at the first error; each call's result comes back. Live edits autosave. Background batches save before returning.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -265,7 +261,7 @@ function failureOf(ctx: ToolContext, designId: string, answer: DesignBridgeAnswe
       return {
         error: "editor_timeout",
         message:
-          "The editor did not answer within 20 seconds; the call was cancelled. It may still have run: read_design shows the current state.",
+          "The editor did not answer within 20 seconds. The edit may still save. Inspect read_design and the affected layers before considering another write.",
       };
     case "closed":
       return {
@@ -383,7 +379,7 @@ export async function createDesignTool(ctx: ToolContext, args: Args, projectId: 
   return {
     ...summary(ctx, design),
     block: designBlock(design.id),
-    next: `Give the user the link and ask them to open it: edits run in the open editor. Then call design_tools and run_design_tools (format_guide {topic: "design"}). To show it in a doc, paste \`block\`.`,
+    next: `Share the link. Call design_tools and run_design_tools (format_guide {topic: "design"}). To show it in a doc, paste \`block\`.`,
   };
 }
 
@@ -422,7 +418,7 @@ export async function readDesignTool(ctx: ToolContext, args: Args) {
       body.live = cause instanceof Error ? cause.message : "The editor did not answer.";
     }
   } else {
-    body.live = `No editor has it open, so this is the last saved copy. Edits need it open: ${urlOf(ctx, designId)}`;
+    body.live = `No editor has it open, so this is the last saved copy. Design link: ${urlOf(ctx, designId)}`;
     // An editor that tried to connect and was turned away: say why, so the user need not.
     const refusal = ctx.designs ? (await ctx.designs.room(designId).status()).refusal : undefined;
     if (refusal) {
@@ -544,20 +540,36 @@ export async function runDesignToolsTool(ctx: ToolContext, args: Args) {
   }
   const changes = calls.some((call) => tools.get(call.name)!.mutates);
   await designWith(ctx, designId, changes ? "edit" : "view");
-  if (!(await isOpen(ctx, designId))) notOpen(ctx, designId);
-
+  let closed: Exclude<import("./closedDesign.ts").ClosedResult, { error: string }> | undefined;
   const results: Array<Record<string, unknown>> = [];
   const images: Array<ToolImage> = [];
   /** The editor connection the batch runs in: one canvas, start to end. */
   let editor: string | null = null;
   for (const [index, call] of calls.entries()) {
-    const answer = await forwardDesignCommand(
+    let answer: DesignBridgeAnswer = closed ? closed.answers[index]! : await forwardDesignCommand(
       bridgePort,
       designId,
       "tool",
       { name: call.name, args: call.args },
       editor,
     );
+    if (index === 0 && answer.kind === "not_open") {
+      if (!bridgePort.closedBatch) return notOpen(ctx, designId);
+      const batch = await bridgePort.closedBatch({
+        designId,
+        userId: ctx.principal.userId,
+        writes: calls.map(({ name }) => {
+          const tool = tools.get(name)!;
+          return tool.mutates && tool.category !== "view";
+        }),
+        calls: calls.map((item) => cleanDesignCall(tools.get(item.name)!, item.args)),
+      }).catch(() => ({ error: "runner_failed" as const }));
+      if ("error" in batch) {
+        return fail(batch.error, "Could not confirm a background edit. Check read_design before retrying.", { designId });
+      }
+      closed = batch;
+      answer = batch.answers[0]!;
+    }
     if (answer.kind === "answer") editor ??= answer.editor;
     const failure =
       answer.kind === "answer"
@@ -590,7 +602,9 @@ export async function runDesignToolsTool(ctx: ToolContext, args: Args) {
       designId,
       ran: results.length,
       results,
-      ...(changes
+      ...(closed
+        ? { version: closed.version, pictureVersion: closed.pictureVersion, editor: "background" }
+        : changes
         ? {
             next: "The user sees the changes now; autosave stores them within a few seconds. undo_design reverts your changes; export_design shows the result.",
           }

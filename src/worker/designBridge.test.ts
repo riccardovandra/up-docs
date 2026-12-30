@@ -8,6 +8,7 @@ import {
   DESIGN_RECENT_DROP_MS,
   DESIGN_RECONNECT_TTL_MS,
   editorMayReconnect,
+  designEditorOpening,
   issueDesignTicket,
   MAX_DESIGN_TICKETS,
   spendDesignTicket,
@@ -165,6 +166,16 @@ function memoryStorage(): TicketStorage & { readonly map: Map<string, unknown> }
 }
 
 describe("design tickets", () => {
+  it("reserves a loading editor only until its ticket is spent or expires", async () => {
+    const room = memoryStorage();
+    const first = await issueDesignTicket(room, 1);
+    expect(await designEditorOpening(room, 2)).toBe(true);
+    await spendDesignTicket(room, first.ticket, 3);
+    expect(await designEditorOpening(room, 4)).toBe(false);
+    const second = await issueDesignTicket(room, 5);
+    expect(await designEditorOpening(room, second.expiresAt)).toBe(false);
+  });
+
   it("work once, within their time, in the room that issued them", async () => {
     const room = memoryStorage();
     const other = memoryStorage();
