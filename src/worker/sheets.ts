@@ -711,8 +711,51 @@ export interface SheetRooms {
 
 // ---- entry points for REST and MCP (access checked by the caller with requireSheet) ----
 
-/** The sheet's meta and stored records, read from D1 at one revision. */
-export const loadSheet = (db: D1Database, sheetId: string) => loadSheetRecords(db, sheetId);
+/** Name of the Cache API store that holds sheets' records. */
+const RECORDS_CACHE = "sheet-records";
+const RECORDS_CACHE_SECONDS = 24 * 60 * 60;
+
+/**
+ * Where one state of a sheet is cached. Every edit moves `revision`, so an entry
+ * is never out of date; `updatedAt` tells apart two states that share a revision
+ * after the database is restored from a backup. The host is not a real one:
+ * nothing outside the Worker can ask for an entry.
+ */
+const recordsCacheKey = (sheet: SheetMeta) =>
+  `https://sheet-records.invalid/${encodeURIComponent(sheet.id)}/${sheet.revision}/${sheet.updatedAt}`;
+
+/**
+ * The sheet's meta and stored records, at one revision. D1 bills every cell it
+ * reads, so an unchanged sheet comes from the cache and costs one row. Only for
+ * reads: the write path (`SheetEngine`) loads from D1. The cache is best effort:
+ * without it, or when it fails, the sheet is read from D1.
+ */
+export async function loadSheet(
+  db: D1Database,
+  sheetId: string,
+): Promise<{ readonly sheet: SheetMeta; readonly records: WorkbookRecords }> {
+  const cache =
+    typeof caches === "undefined" ? null : await caches.open(RECORDS_CACHE).catch(() => null);
+  if (!cache) return loadSheetRecords(db, sheetId);
+  const sheet = await getSheetMeta(db, sheetId);
+  try {
+    const hit = await cache.match(recordsCacheKey(sheet));
+    if (hit) return { sheet, records: (await hit.json()) as WorkbookRecords };
+  } catch {
+    // Read from D1 below.
+  }
+  const loaded = await loadSheetRecords(db, sheetId);
+  // Keyed by what was loaded: an edit may have landed since the meta was read.
+  await cache
+    .put(
+      recordsCacheKey(loaded.sheet),
+      Response.json(loaded.records, {
+        headers: { "Cache-Control": `max-age=${RECORDS_CACHE_SECONDS}` },
+      }),
+    )
+    .catch(() => undefined);
+  return loaded;
+}
 
 /** Applies one edit list through the sheet's room. */
 export const applySheetEdits = (
