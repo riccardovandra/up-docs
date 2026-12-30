@@ -232,8 +232,11 @@ export function DesignPage(props: { readonly designId: string }) {
 
     const sendLoad = async () => {
       try {
-        const file = await designsApi.fig(designId);
+        // Reserve the live editor before reading the file. A background commit
+        // either finishes before the ticket or yields to this opening editor.
         const agent = await getAgentSocketURL(designId);
+        if (!live) return;
+        const file = await designsApi.fig(designId);
         if (!live) return;
         const socketURL = agent.socketURL;
         handed = socketURL !== null;

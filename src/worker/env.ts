@@ -30,6 +30,8 @@ export interface Env {
    * editor is served under /designer/ on the app's origin, which is less isolated.
    */
   readonly DESIGNER_ORIGIN?: string;
+  readonly DESIGN_RUNNER_URL?: string;
+  readonly DESIGN_RUNNER_TOKEN?: string;
   /** Signs in as the admin. Unset, or under 12 characters, turns password sign-in off. */
   readonly ADMIN_PASSWORD?: string;
 }

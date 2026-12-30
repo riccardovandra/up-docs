@@ -40,6 +40,9 @@ function designAgentPort(request: Request, env: Env): DesignAgentPort {
   return {
     room: (designId) => designRoom(env, designId),
     isolatedEditor: isolated,
+    ...(env.DESIGN_RUNNER_URL && env.DESIGN_RUNNER_TOKEN ? {
+      closedBatch: (input) => designRoom(env, input.designId).closedBatch(input),
+    } : {}),
     tools: async () =>
       allowedDesignTools(await loadDesignTools(env.ASSETS, new URL(request.url).origin), isolated),
   };

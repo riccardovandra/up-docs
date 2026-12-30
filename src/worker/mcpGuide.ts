@@ -209,9 +209,9 @@ Laying out a table:
 Example, two lists from revision 0:
 ${SHEET_EXAMPLE.map((list) => JSON.stringify(list)).join("\n")}`,
   design: `Designs are OpenPencil files (Figma-like: pages, frames, auto layout, components, variables) in the library, each with its own link, <origin>/designs/<id>. Use one for a design, mockup, UI screen or landing page layout; a diagram is Draw.io.
-Edits run in the editor open in the user's browser: they watch the canvas change, autosave stores it, and their Undo still works. With no editor open, read_design and export_design read the last saved copy, and run_design_tools and undo_design answer not_open with the link: ask the user to open it, then try again.
+run_design_tools prefers the live editor and its autosave. With no editor open, a configured background editor opens the saved file, runs one batch and saves before returning. Use get_page_tree in run_design_tools to inspect saved layers. Selection and undo history do not carry across background batches. Without a runner, or for undo_design, not_open means a live editor is required.
 Workflow:
-1. list_designs, or create_design {title, projectKey} for a new one. Hand the user its link and ask them to open it.
+1. list_designs, or create_design {title, projectKey} for a new one. Share its link.
 2. read_design {designId}: picture, pages, the current page's layers (ids) and the user's selection.
 3. design_tools for the tool list by category; design_tools {names: [...]} for the input schemas of the ones you will call.
 4. run_design_tools {designId, calls: [{name, args}, ...]}: up to 50 calls in order, in one round trip. It stops at the first error (that call is rolled back; earlier ones stay). Build a screen in a few batches, then look at it with export_design.

@@ -10,6 +10,7 @@ import {
   DESIGN_RECONNECT_WAIT_MS,
   DesignBridge,
   editorMayReconnect,
+  designEditorOpening,
   issueDesignTicket,
   lastDesignRefusal,
   noteDesignRefusal,
@@ -17,6 +18,8 @@ import {
   type DesignSocketRefusal,
   type EditorSeen,
 } from "./designBridge.ts";
+import { closedDesignBatch, designRenderer, type ClosedBatch, type ClosedResult } from "./closedDesign.ts";
+import { d1ImageStore, r2ImageStore } from "./images.ts";
 import type { Env } from "./env.ts";
 
 const EDITOR_TAG = "editor";
@@ -40,6 +43,29 @@ export function newEditorAttachment(
 }
 
 export class DesignRoom extends DurableObject<Env> {
+  private connections = 0;
+
+  async closedBatch(input: ClosedBatch): Promise<ClosedResult> {
+    const { DB, IMAGES, DESIGN_RUNNER_URL, DESIGN_RUNNER_TOKEN } = this.env;
+    if (!DESIGN_RUNNER_URL || !DESIGN_RUNNER_TOKEN) return { error: "runner_failed" };
+    const generation = this.connections;
+    if (this.newestEditor() || await designEditorOpening(this.ctx.storage, Date.now())) {
+      return { error: "editor_changed" };
+    }
+    return closedDesignBatch(input, {
+      db: DB,
+      images: IMAGES ? r2ImageStore(IMAGES) : d1ImageStore(DB),
+      render: designRenderer(DESIGN_RUNNER_URL, DESIGN_RUNNER_TOKEN),
+      commit: (save) => this.ctx.blockConcurrencyWhile(async (): Promise<ClosedResult> => {
+        if (generation !== this.connections || this.newestEditor() ||
+            await designEditorOpening(this.ctx.storage, Date.now())) {
+          return { error: "editor_changed" };
+        }
+        return save();
+      }),
+    }).catch(() => ({ error: "runner_failed" as const }));
+  }
+
   private readonly bridge = new DesignBridge({
     editor: () => {
       const newest = this.newestEditor();
@@ -123,6 +149,7 @@ export class DesignRoom extends DurableObject<Env> {
     await this.noteSeen({ connectedAt: Date.now() });
     const older = this.sockets();
     const { 0: client, 1: server } = new WebSocketPair();
+    this.connections++;
     this.ctx.acceptWebSocket(server, [EDITOR_TAG]);
     server.serializeAttachment(
       newEditorAttachment(

@@ -14,6 +14,7 @@
 //   dropped before the request goes on.
 
 import { designAgentSocketPath, isDesignAgentSocketPath, isDesignId } from "../shared/design.ts";
+import type { ClosedBatch, ClosedResult } from "./closedDesign.ts";
 import * as Auth from "./auth.ts";
 import {
   isDesignTicket,
@@ -293,6 +294,7 @@ export function loadDesignTools(assets: Fetcher, origin: string): Promise<Design
 
 /** What the MCP design tools reach the open editors through. */
 export interface DesignAgentPort {
+  readonly closedBatch?: (input: ClosedBatch) => Promise<ClosedResult>;
   readonly room: (designId: string) => DesignRoomPort;
   /** The tools agents may run, already without the code-compiling ones where they cannot run. */
   readonly tools: () => Promise<DesignToolList>;
@@ -316,13 +318,17 @@ export async function forwardDesignCommand(
   const name = args.name;
   const tool = typeof name === "string" ? (await port.tools()).get(name) : undefined;
   if (!tool) return { kind: "refused", error: `The tool "${String(name)}" is not available here.` };
+  return port.room(designId).command("tool", cleanDesignCall(tool, args.args), expectedEditor);
+}
+
+export function cleanDesignCall(tool: DesignToolDef, args: unknown) {
   const toolArgs =
-    args.args && typeof args.args === "object" && !Array.isArray(args.args)
+    args && typeof args === "object" && !Array.isArray(args)
       ? Object.fromEntries(
-          Object.entries(args.args as Record<string, unknown>).filter(
+          Object.entries(args as Record<string, unknown>).filter(
             ([key]) => !tool.fileArgs.includes(key),
           ),
         )
       : {};
-  return port.room(designId).command("tool", { name, args: toolArgs }, expectedEditor);
+  return { name: tool.name, args: toolArgs };
 }
